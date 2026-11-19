@@ -23,6 +23,7 @@ import {signatureRouter} from './signatures.js';
 import {auditEvent,fingerprint} from './audit.js';
 import {startMailWorker} from './mailer.js';
 import {importRouter} from './import-routes.js';
+import {publicTreatments,publicSiteRouter} from './public-site.js';
 const root=process.cwd();
 const production=process.env.NODE_ENV==='production';const cookieName=production?'__Host-dentino.sid':'dentino.sid';
 for(const name of ['DB_USER','DB_NAME','APP_ORIGIN'])if(!process.env[name])throw new Error('Falta la variable de entorno '+name);
@@ -38,8 +39,8 @@ app.use(express.json({limit:'1mb'}));
 app.use(session({name:cookieName,secret:process.env.SESSION_SECRET,store:new MySQLSessionStore(),resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',secure:production,maxAge:8*3600000}}));
 app.get('/api/health',async(_req,res)=>{await rows('SELECT 1');res.json({ok:true});});
 app.get('/api/publico',async(_req,res)=>{res.json({map:((await rows("SELECT valor FROM configuracion_clinica WHERE clave='mapa_url'"))[0]||{}).valor||'',contact:await loadSettings(),sections:await rows('SELECT seccion_key,titulo,contenido,imagen_url FROM secciones_pagina WHERE activo=1 ORDER BY orden'),promotions:await rows("SELECT titulo,descripcion,badge_texto,imagen_url FROM promociones WHERE estado='Activo' AND CURRENT_DATE BETWEEN fecha_inicio AND fecha_fin"),
- // Tratamientos que ofrece la clínica (solo nombres de los activos; sin precios ni registros de demostración).
- treatments:(await rows("SELECT DISTINCT nombre_tratamiento FROM catalogo_tratamientos WHERE estado='Activo' AND nombre_tratamiento NOT LIKE '%demo%' ORDER BY nombre_tratamiento LIMIT 60")).map(r=>String(r.nombre_tratamiento))});});
+ // Tratamientos destacados: solo las categorías marcadas para la página pública, con algunos ejemplos (sin precios).
+ treatments:await publicTreatments()});});
 /** Usuario vigente de la sesión: null si la cuenta se desactivó o cambió su contraseña; actualiza el rol. */
 async function currentUser(req:express.Request){
  const user=req.session.user;if(!user)return null;
@@ -99,7 +100,7 @@ const upload=multer({storage:multer.diskStorage({destination:path.join(root,'upl
 const uploadLimit=rateLimit({windowMs:10*60*1000,limit:40,message:{error:'Demasiadas subidas. Espera unos minutos.'}});
 // Solo suben archivos clínicos los roles que registran exámenes (Recepcionista no tiene datos clínicos; Doctor externo es de solo lectura).
 app.post('/api/archivos',(req,_res,next)=>{if(!['Administrador','Doctor'].includes(req.session.user!.rol))fail(403,'Tu rol no puede subir archivos clínicos');next();},uploadLimit,upload.single('archivo'),async(req,res)=>{if(!req.file)fail(400,'Selecciona un archivo');const filePath=req.file!.path;const bytes=fs.readFileSync(filePath);const ext=path.extname(filePath);const valid=ext==='.pdf'?bytes.subarray(0,5).toString()==='%PDF-':ext==='.png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):['.jpg','.jpeg'].includes(ext)?bytes[0]===255&&bytes[1]===216:bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP';if(!valid){fs.unlinkSync(filePath);fail(400,'El contenido del archivo no coincide con su formato');}res.status(201).json({path:'uploads/examenes/'+req.file!.filename});});
-app.use('/api/configuracion',settingsRouter);app.use('/api/correo',mailRouter);app.use('/api/firma',signatureRouter);app.use('/api/clinica',clinicalRouter);app.use('/api/caja',financeRouter);app.use('/api/reportes',rateLimit({windowMs:60*1000,limit:60,message:{error:'Demasiados reportes. Espera un momento.'}}),reportsRouter);app.use('/api/importaciones',importRouter);app.use('/api/recursos',resourceRouter);
+app.use('/api/configuracion',settingsRouter);app.use('/api/configuracion/pagina',(req,_res,next)=>{if(req.session.user!.rol!=='Administrador')fail(403,'Necesitas el rol Administrador');next();},publicSiteRouter);app.use('/api/correo',mailRouter);app.use('/api/firma',signatureRouter);app.use('/api/clinica',clinicalRouter);app.use('/api/caja',financeRouter);app.use('/api/reportes',rateLimit({windowMs:60*1000,limit:60,message:{error:'Demasiados reportes. Espera un momento.'}}),reportsRouter);app.use('/api/importaciones',importRouter);app.use('/api/recursos',resourceRouter);
 app.use('/api',(_req,_res)=>fail(404,'Ruta no encontrada'));
 // Archivos clínicos: el Administrador ve todos; los demás roles, solo los de un examen al que tienen acceso (mismo control que la historia clínica).
 app.use('/uploads',async(req,_res,next)=>{if(!req.session.user)fail(401,'Inicia sesión para ver archivos clínicos');const active=await currentUser(req);if(!active)fail(401,'La sesión ya no es válida. Inicia sesión de nuevo.');

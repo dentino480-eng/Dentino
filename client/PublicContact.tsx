@@ -1,12 +1,15 @@
-import {useState,type FormEvent} from 'react';
+import {useEffect,useState,type FormEvent} from 'react';
 import {Check,AlertCircle,Phone,MessageCircle} from 'lucide-react';
 import {api} from './api';
 const empty={nombre:'',telefono:'',correo:'',interes:'',turno:'',mensaje:'',sitio_web:''};
 const shifts=['Mañana','Tarde','Noche'];
 // Solicitud de cita del formulario público. El servicio de interés y el turno preferido se agregan al mensaje,
 // así Recepción los ve en «Solicitudes de contacto» sin cambiar el servidor.
-export function ContactForm({interests=[],tel='',wa=''}:{interests?:string[];tel?:string;wa?:string}){
+export function ContactForm({interests=[],tel='',wa='',preset}:{interests?:string[];tel?:string;wa?:string;preset?:{value:string;at:number}}){
  const [form,setForm]=useState(empty),[busy,setBusy]=useState(false),[done,setDone]=useState(''),[error,setError]=useState('');
+ // «Consultar» desde una tarjeta de servicio o tratamiento: deja elegido ese servicio de interés.
+ useEffect(()=>{if(preset?.value){setDone('');setForm(f=>({...f,interes:preset.value}));}},[preset?.at]);
+ const options=preset?.value&&!interests.includes(preset.value)?[...interests,preset.value]:interests;
  const set=(key:keyof typeof empty,value:string)=>setForm(f=>({...f,[key]:value}));
  async function submit(e:FormEvent){e.preventDefault();if(busy)return;setError('');
   if(!form.telefono.trim()&&!form.correo.trim()){setError('Indica un teléfono o un correo para poder responderte.');return;}
@@ -25,7 +28,7 @@ export function ContactForm({interests=[],tel='',wa=''}:{interests?:string[];tel
    <label className="full">Nombre y apellido<input value={form.nombre} onChange={e=>set('nombre',e.target.value)} maxLength={100} autoComplete="name" required/></label>
    <label>Teléfono<input type="tel" value={form.telefono} onChange={e=>set('telefono',e.target.value.replace(/\D/g,''))} maxLength={15} inputMode="numeric" autoComplete="tel"/></label>
    <label>Correo electrónico<input type="email" value={form.correo} onChange={e=>set('correo',e.target.value)} maxLength={100} autoComplete="email"/></label>
-   {interests.length>0&&<label>Servicio de interés<select value={form.interes} onChange={e=>set('interes',e.target.value)}><option value="">Elige una opción</option>{interests.map(x=><option key={x}>{x}</option>)}<option>Otro / no estoy seguro</option></select></label>}
+   {options.length>0&&<label>Servicio de interés<select value={form.interes} onChange={e=>set('interes',e.target.value)}><option value="">Elige una opción</option>{options.map(x=><option key={x}>{x}</option>)}<option>Otro / no estoy seguro</option></select></label>}
    <label>Turno preferido<select value={form.turno} onChange={e=>set('turno',e.target.value)}><option value="">Sin preferencia</option>{shifts.map(x=><option key={x}>{x}</option>)}</select></label>
    <label className="full">Mensaje {form.interes?<small>(opcional)</small>:null}<textarea value={form.mensaje} onChange={e=>set('mensaje',e.target.value)} maxLength={900} rows={3} placeholder="Cuéntanos qué necesitas o si tienes alguna molestia."/></label>
   </div>

@@ -14,5 +14,27 @@ export function ClinicSettings(){
   {error&&<div className="notice" role="alert"><AlertCircle size={16}/>{error}</div>}
   {saved&&<div className="success" role="status"><Check size={16}/>Configuración guardada.</div>}
   {loading?<div className="loading" role="status">Cargando…</div>:<form className="card" onSubmit={save}><div className="form-grid">{fields.map(([key,text,help])=><label key={key} className={key==='mapa_url'?'full':undefined}>{text}<input value={values[key]||''} inputMode={/^(ruc|telefono|whatsapp)$/.test(key)?'numeric':undefined} onChange={e=>setValues(v=>({...v,[key]:/^(ruc|telefono|whatsapp)$/.test(key)?e.target.value.replace(/\D/g,''):e.target.value}))} maxLength={key==='mapa_url'?800:250}/><small>{help}</small></label>)}</div><div className="form-footer"><button className="button primary" disabled={busy}>{busy?'Guardando…':'Guardar configuración'}</button></div></form>}
+  <PublicContent/>
  </>;
+}
+
+type Block={clave:string;titulo:string;contenido:string};
+// Textos de la página pública: portada y hasta seis servicios de «Lo que hacemos por tu sonrisa».
+// Un servicio con el título vacío no se muestra. Los tratamientos destacados se eligen en Categorías de tratamientos.
+function PublicContent(){
+ const [blocks,setBlocks]=useState<Block[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false);
+ useEffect(()=>{let active=true;api<Block[]>('/configuracion/pagina').then(d=>{if(active)setBlocks(d);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[]);
+ const update=(clave:string,field:'titulo'|'contenido',value:string)=>{setSaved(false);setBlocks(list=>list.map(b=>b.clave===clave?{...b,[field]:value}:b));};
+ async function save(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');setSaved(false);try{await api('/configuracion/pagina','PUT',blocks);setSaved(true);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
+ return <form className="card" onSubmit={save} aria-labelledby="public-content-title">
+  <h2 id="public-content-title">Página pública</h2>
+  <p className="muted">Portada y servicios de «Lo que hacemos por tu sonrisa». Deja vacío el título de un servicio para ocultarlo. Para elegir los tratamientos destacados, marca «Mostrar en la página pública» en Categorías de tratamientos.</p>
+  {error&&<div className="notice" role="alert"><AlertCircle size={16}/>{error}</div>}
+  {saved&&<div className="success" role="status"><Check size={16}/>Página pública actualizada.</div>}
+  {blocks.map((b,i)=><fieldset key={b.clave} className="public-block"><legend>{b.clave==='hero_titulo'?'Portada':'Servicio '+i}</legend><div className="form-grid">
+   <label>Título<input value={b.titulo} maxLength={120} required={b.clave==='hero_titulo'} onChange={e=>update(b.clave,'titulo',e.target.value)}/></label>
+   <label>{b.clave==='hero_titulo'?'Frase de presentación':'Descripción'}<textarea value={b.contenido} maxLength={400} rows={2} onChange={e=>update(b.clave,'contenido',e.target.value)}/></label>
+  </div></fieldset>)}
+  <div className="form-footer"><button className="button primary" disabled={busy||!blocks.length}>{busy?'Guardando…':'Guardar página pública'}</button></div>
+ </form>;
 }

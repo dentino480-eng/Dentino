@@ -345,4 +345,38 @@ describe('Caja, informe de ventas y pagos al personal (base aislada)',()=>{
    assert.equal(v.filas.find(f=>f.paciente==='KIRA POLO')!.fecha,'2026-10-16');
   });
  });
+
+ describe('página pública',()=>{
+  test('nombres para pacientes: sin mayúsculas sostenidas ni variantes de niños',async()=>{
+   const {publicName}=await import('../server/public-site.js');
+   assert.equal(publicName('EXTRACCIONES COMPLEJAS 1era. MOLAR'),'Extracciones complejas 1era. molar');
+   assert.equal(publicName('PULPECTOMÍA (niños, con sedación)'),'Pulpectomía');
+   assert.equal(publicName('Carillas de resina'),'Carillas de resina');
+  });
+
+  test('tratamientos destacados: solo categorías marcadas, hasta 3 ejemplos variados y sin S/ 0',async()=>{
+   const {publicTreatments}=await import('../server/public-site.js');
+   const [a]:any=await root.execute("INSERT INTO categorias_tratamientos(nombre_categoria,estado,mostrar_en_web) VALUES ('Restauraciones','Activo',1)");
+   const [b]:any=await root.execute("INSERT INTO categorias_tratamientos(nombre_categoria,estado,mostrar_en_web) VALUES ('Retiros','Activo',0)");
+   for(const [cat,name,price] of [[a.insertId,'RESTAURACIONES COMPUESTAS',70],[a.insertId,'RESTAURACIONES SIMPLES',50],[a.insertId,'RESTAURACIÓN SIMPLE (niños)',50],[a.insertId,'RESTAURACIÓN SIMPLE (niños, con sedación)',80],[a.insertId,'SELLANTES',40],[a.insertId,'INCRUSTACIÓN',250],[a.insertId,'CUOTA INICIAL',0],[b.insertId,'RETIRO DE POSTE',150]] as [number,string,number][])
+    await root.execute("INSERT INTO catalogo_tratamientos(nombre_tratamiento,id_categoria,precio_base,duracion_estimada,estado) VALUES (?,?,?,30,'Activo')",[name,cat,price]);
+   const list=await publicTreatments();
+   assert.deepEqual(list.map(t=>t.categoria),['Restauraciones']);// «Retiros» no está marcada
+   assert.deepEqual(list[0].ejemplos,['Restauraciones compuestas','Restauraciones simples','Sellantes']);// sin repetir singular/plural ni variantes de niños, sin S/ 0
+  });
+
+  test('editor de la página pública: solo Administrador, valida y la portada es obligatoria',async()=>{
+   const login=async(correo:string)=>{let cookie='',csrf='';const call=async(url:string,method='GET',body?:any)=>{const r=await fetch('http://127.0.0.1:3102'+url,{method,headers:{Cookie:cookie,'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const set=r.headers.getSetCookie();if(set.length)cookie=set.map(c=>c.split(';')[0]).join('; ');const data:any=await r.json();if(data?.csrf)csrf=data.csrf;return {status:r.status,data};};await call('/api/auth/me');await call('/api/auth/login','POST',{correo,contrasena:'CajaPrueba_10!'});await call('/api/auth/me');return call;};
+   const adm=await login('u1@caja.local'),rec=await login('u3@caja.local');
+   const page=await adm('/api/configuracion/pagina');assert.equal(page.status,200);assert.equal(page.data.length,7);
+   assert.equal((await rec('/api/configuracion/pagina')).status,403);
+   const blocks=page.data.map((b:any)=>b.clave==='hero_titulo'?{...b,titulo:'Sonrisas sanas'}:b.clave==='servicio_4_titulo'?{...b,titulo:'Odontopediatría',contenido:'Para niños'}:b);
+   assert.equal((await adm('/api/configuracion/pagina','PUT',blocks)).status,200);
+   const pub=await adm('/api/publico');
+   assert.ok(pub.data.sections.some((s:any)=>s.seccion_key==='servicio_4_titulo'&&s.titulo==='Odontopediatría'));
+   assert.deepEqual(pub.data.treatments.map((t:any)=>t.categoria),['Restauraciones']);
+   assert.equal((await adm('/api/configuracion/pagina','PUT',blocks.map((b:any)=>b.clave==='hero_titulo'?{...b,titulo:''}:b))).status,400);
+   assert.equal((await adm('/api/configuracion/pagina','PUT',[{clave:'otra',titulo:'x',contenido:''}])).status,400);
+  });
+ });
 });

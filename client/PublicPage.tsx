@@ -1,11 +1,14 @@
 import {useEffect,useState,type MouseEvent,type ReactNode} from 'react';
 import {BrandMark} from './BrandMark';
-import {ArrowUpRight,HeartPulse,Sparkles,ShieldCheck,Phone,MessageCircle,MapPin,Clock,Mail,CalendarCheck,Stethoscope} from 'lucide-react';
+import {ArrowUpRight,HeartPulse,Sparkles,ShieldCheck,Phone,MessageCircle,MapPin,Clock,Mail,CalendarCheck,Stethoscope,Smile,Baby,Syringe,Gem,Crown,ArrowRight} from 'lucide-react';
 import {api} from './api';
 import {ContactForm} from './PublicContact';
 import './public.css';
 type Row=Record<string,any>;
 const serviceIcons=[HeartPulse,Sparkles,ShieldCheck];
+// Ícono según el servicio (por palabras clave del título); si no coincide, se alterna entre los genéricos.
+const iconFor=(text:string,i:number)=>{const t=text.toLowerCase();return /ortodon|bracket/.test(t)?Smile:/niñ|pediatr|infantil/.test(t)?Baby:/endodon|nervio|conducto/.test(t)?Syringe:/blanque|limpieza|profilax/.test(t)?Sparkles:/carilla|diseño|estétic/.test(t)?Gem:/prótesis|protesis|corona|implante/.test(t)?Crown:/cirug|extracc/.test(t)?ShieldCheck:serviceIcons[i%serviceIcons.length];};
+type Treatment={categoria:string;ejemplos:string[]};
 const gallery=['clinica-1.jpg','clinica-2.jpg','clinica-3.jpg','clinica-4.jpg','clinica-5.jpg','clinica-6.jpg','clinica-7.jpg','clinica-8.jpg'];
 // Cada foto tiene una versión ligera de 640 px en /images/sm/: el navegador elige según el tamaño en pantalla.
 const photo=(img:string)=>({src:'/images/sm/'+img,srcSet:'/images/sm/'+img+' 640w, /images/'+img+' 1200w'});
@@ -20,13 +23,17 @@ function Fact({icon,label,href,external,children}:{icon:ReactNode;label:string;h
 export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
  const [data,setData]=useState<Row|null>(null),[loadError,setLoadError]=useState('');
  useEffect(()=>{let active=true;api<Row>('/publico').then(r=>{if(active)setData(r);}).catch(e=>{if(active)setLoadError(e.message);});return()=>{active=false;};},[]);
- const sections:Row[]=data?.sections||[],promotions:Row[]=data?.promotions||[],treatments:string[]=data?.treatments||[],c:Record<string,string>=data?.contact||{};
+ const sections:Row[]=data?.sections||[],promotions:Row[]=data?.promotions||[],treatments:Treatment[]=Array.isArray(data?.treatments)?data!.treatments.filter((t:any)=>t&&typeof t.categoria==='string'):[],c:Record<string,string>=data?.contact||{};
  const get=(key:string,field='titulo')=>sections.find(s=>s.seccion_key===key)?.[field]||'';
  const name=c.razon_social||'Dentino',phone=c.telefono||get('contacto_telefono'),address=c.direccion||get('contacto_direccion'),email=c.correo||get('contacto_email'),hours=c.horario||get('contacto_horario'),whatsapp=c.whatsapp||'';
  const tel=phone?'tel:'+phone.replace(/[^\d+]/g,''):'',wa=whatsapp?'https://wa.me/'+whatsapp:'',route=address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(address):'';
- const services=[1,2,3].filter(n=>get('servicio_'+n+'_titulo'));
- // Opciones de «Servicio de interés» del formulario: el catálogo real; si está vacío, los servicios destacados.
- const interests=treatments.length?treatments:services.map(n=>get('servicio_'+n+'_titulo'));
+ const services=[1,2,3,4,5,6].filter(n=>get('servicio_'+n+'_titulo'));
+ // Opciones de «Servicio de interés»: los servicios destacados (o, si no hay, las categorías de tratamientos destacadas).
+ // «Consultar» en un tratamiento agrega esa opción al formulario solo cuando se usa.
+ const interests=services.length?services.map(n=>get('servicio_'+n+'_titulo')):treatments.map(t=>t.categoria);
+ const [interest,setInterest]=useState<{value:string;at:number}>({value:'',at:0});
+ // «Consultar» en una tarjeta: elige ese servicio en el formulario y baja hasta él.
+ const consult=(value:string)=>(e:MouseEvent)=>{setInterest({value,at:Date.now()});jump('contacto')(e);};
  const hasInfo=Boolean(hours||address||phone||whatsapp||email),hasMap=Boolean(data?.map);
  const steps:[string,string][]=[['Escríbenos','Completa el formulario'+(tel||wa?', llámanos o escríbenos por WhatsApp.':'; solo toma un minuto.')],['Coordinamos contigo','Te contactamos para acordar el día y la hora de tu cita.'],['Te atendemos','Llegas a tu cita y empezamos a cuidar tu sonrisa.']];
  const [banner,...otherPromos]=promotions;
@@ -79,15 +86,23 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
    </section>
 
    {services.length>0&&<section className="pub-wrap pub-section" id="servicios" aria-labelledby="pub-servicios">
-    <h2 id="pub-servicios">Lo que hacemos por tu sonrisa</h2>
+    <div className="pub-section-head"><h2 id="pub-servicios">Lo que hacemos por tu sonrisa</h2><p>Antes de empezar te explicamos el diagnóstico, las opciones y el costo de cada etapa. Tú decides con toda la información.</p></div>
     <div className="pub-services">
-     {services.map((n,i)=>{const Icon=serviceIcons[i%serviceIcons.length];return <article className="pub-service" key={n}><Icon size={22} aria-hidden="true"/><h3>{get('servicio_'+n+'_titulo')}</h3><p>{get('servicio_'+n+'_titulo','contenido')}</p></article>;})}
+     {services.map((n,i)=>{const title=get('servicio_'+n+'_titulo'),text=get('servicio_'+n+'_titulo','contenido');const Icon=iconFor(title,i);return <article className="pub-service" key={n}>
+      <span className="pub-service-icon" aria-hidden="true"><Icon size={22}/></span>
+      <h3>{title}</h3>{text&&<p>{text}</p>}
+      <a className="pub-service-link" href="#contacto" onClick={consult(title)} aria-label={'Consultar por '+title}>Consultar<ArrowRight size={15} aria-hidden="true"/></a>
+     </article>;})}
     </div>
    </section>}
 
    {treatments.length>0&&<section className="pub-wrap pub-section pub-treatments" id="tratamientos" aria-labelledby="pub-tratamientos">
-    <div><h2 id="pub-tratamientos">Tratamientos</h2><p>Pregunta por precios y disponibilidad al pedir tu cita.</p><a className="pub-btn pub-btn-ghost" href="#contacto" onClick={jump('contacto')}>Consultar un tratamiento</a></div>
-    <ul>{treatments.map(t=><li key={t}><Stethoscope size={14} aria-hidden="true"/>{t}</li>)}</ul>
+    <div><h2 id="pub-tratamientos">Tratamientos destacados</h2><p>Algunos de los tratamientos que realizamos. Pregunta por precios y disponibilidad al pedir tu cita: te damos un presupuesto claro antes de empezar.</p><a className="pub-btn pub-btn-ghost" href="#contacto" onClick={jump('contacto')}>Consultar un tratamiento</a></div>
+    <div className="pub-treatment-grid">{treatments.map(t=><article key={t.categoria} className="pub-treatment">
+     <h3><Stethoscope size={16} aria-hidden="true"/>{t.categoria}</h3>
+     {t.ejemplos.length>0&&<ul>{t.ejemplos.map(e=><li key={e}>{e}</li>)}</ul>}
+     <a href="#contacto" onClick={consult(t.categoria)} aria-label={'Consultar por '+t.categoria}>Consultar</a>
+    </article>)}</div>
    </section>}
 
    <section className="pub-wrap pub-section" aria-labelledby="pub-pasos">
@@ -112,7 +127,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
      {/* El título configurado (p. ej. «Contacto y ubicación») solo se usa si hay ubicación que mostrar. */}
      <h2 id="pub-contacto">{(address||hasMap)&&get('contacto_titulo')||'Solicita tu cita'}</h2>
      <p>Déjanos tus datos y te contactamos para acordar el día y la hora.</p>
-     <ContactForm interests={interests} tel={tel} wa={wa}/>
+     <ContactForm interests={interests} preset={interest} tel={tel} wa={wa}/>
     </div>
     {(hasMap||hasInfo)&&<aside className="pub-where" aria-label="Datos de contacto">
      {hours&&<Fact icon={<Clock size={16}/>} label="Horario de atención">{hours}</Fact>}
