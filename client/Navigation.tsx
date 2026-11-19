@@ -1,8 +1,7 @@
 import {useEffect,useState} from 'react';
 import {CalendarDays,FileText,LayoutDashboard,Package,Search,Settings,User as UserIcon,Users,Wallet} from 'lucide-react';
 import {api} from './api';
-import {label,type Module,type Row} from '../shared/modules';
-import {Agenda} from './Agenda';
+import type {Module,Row} from '../shared/modules';
 import {type User,go} from './ui';
 export type Section={key:string;text:string;icon:any;tabs:[string,string][]};
 // Desplaza la barra de pestañas (no la página) para que la pestaña activa sea visible en pantallas angostas.

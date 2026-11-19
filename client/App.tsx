@@ -1,14 +1,14 @@
 import {Profile} from './Profile';
 import {lazy,useEffect,useState,Suspense} from 'react';
 import {BrandMark} from './BrandMark';
-import {ShieldCheck,CalendarDays,ChevronRight,FileText,LayoutDashboard,LogOut,Menu,User as UserIcon,Users,Wallet} from 'lucide-react';
+import {ShieldCheck,CalendarDays,ChevronRight,FileText,LayoutDashboard,LogOut,Menu,Users,Wallet} from 'lucide-react';
 import {api} from './api';
-import {label,type Module} from '../shared/modules';
+import type {Module} from '../shared/modules';
 import {Dashboard} from './Dashboard';
 import {Login} from './Login';
 import {revealTab,sectionsFor,tabOf,sectionOf,PatientSearch,patientRoutes} from './Navigation';
 import {Resources,CategoryManager} from './Resources';
-import {type User,go,title,Notice,Empty,Loading,Modal} from './ui';
+import {type User,go,Notice,Empty,Loading,Modal} from './ui';
 // Pantallas secundarias y pesadas: se descargan solo cuando se abren.
 const ClinicSettings=lazy(()=>import('./ClinicSettings').then(m=>({default:m.ClinicSettings})));
 const PinSettings=lazy(()=>import('./PinSettings').then(m=>({default:m.PinSettings})));

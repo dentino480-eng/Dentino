@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {ChevronLeft,ChevronRight,Plus} from 'lucide-react';
-import {label,type Row} from '../shared/modules';
-import {type Option,date,go,title,useLoad,Notice,Empty,Loading,Header} from './ui';
+import type {Row} from '../shared/modules';
+import {type Option,go,useLoad,Notice,Empty,Loading,Header} from './ui';
 // Agenda en calendario: día, semana (lunes a domingo) o mes, filtrable por doctor (RF-16).
 export const iso=(d:Date)=>d.toLocaleDateString('en-CA');
 export const addDays=(d:Date,n:number)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};

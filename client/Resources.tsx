@@ -2,7 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {ArrowUpRight,ChevronLeft,ChevronRight,Plus,Search,Check,Copy} from 'lucide-react';
 import {api,asset} from './api';
 import {Tile,TileGrid} from './Tiles';
-import {label,type Module,type Field,type Row} from '../shared/modules';
+import type {Module,Field,Row} from '../shared/modules';
 import {Odontogram} from './Odontogram';
 import {type Option,money,date,go,title,useLoad,Notice,Empty,Loading,backToFile,Header,Badge,Modal,ConfirmDialog,SignDialog} from './ui';
 export function Resources({mod,filter,clinical=true,canWrite=true,canRemove=true,embedded=false}:{mod:Module;filter:URLSearchParams;clinical?:boolean;canWrite?:boolean;canRemove?:boolean;embedded?:boolean}){const [signing,setSigning]=useState<Row|null>(null),[removing,setRemoving]=useState<Row|null>(null);const [version,setVersion]=useState(0),[page,setPage]=useState(1),[query,setQuery]=useState(filter.get('q')||''),[search,setSearch]=useState(query),[editing,setEditing]=useState<Row|null>(filter.get('crear')?Object.fromEntries([...filter.entries()].filter(([k])=>k.startsWith('id_'))):null),[error,setError]=useState(''),[success,setSuccess]=useState(''),[movement,setMovement]=useState<Row|null>(null);const fixed=[...filter.entries()].filter(([k])=>k.startsWith('id_'));const base='/recursos/'+mod.key;const {data:meta,error:metaError}=useLoad<{fields:Field[]}>(base+'/meta');const {data,loading,error:loadError}=useLoad(base+'?'+new URLSearchParams({page:String(page),q:search,...Object.fromEntries(fixed)}),[version]);const [options,setOptions]=useState<Record<string,Option[]>>({});const [userNames,setUserNames]=useState<Record<number,string>>({});

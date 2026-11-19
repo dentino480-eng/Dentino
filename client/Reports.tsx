@@ -1,10 +1,9 @@
 import {useState} from 'react';
 import {Download} from 'lucide-react';
-import {api} from './api';
 import {SalesImport} from './SalesImport';
 import {PAYMENT_METHODS} from '../shared/payment-methods';
-import {label,type Row} from '../shared/modules';
-import {type Option,date,useLoad,Notice,Loading,Header,SimpleTable} from './ui';
+import type {Row} from '../shared/modules';
+import {type Option,useLoad,Notice,Loading,Header,SimpleTable} from './ui';
 // Reportes con filtros, Excel y PDF generado en el servidor (RF-52 a RF-57).
 export function Reports({rol}:{rol:string}){
  const admin=rol==='Administrador';

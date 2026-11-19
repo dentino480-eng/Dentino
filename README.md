@@ -119,19 +119,16 @@ En **Comprobantes → Simular boleta / factura**, elige el tipo y revisa el ejem
 
 El diseño se adapta a A4 y muestra logo, empresa, cliente, descripción, importe y observaciones. Por decisión del usuario, razón social, RUC, dirección y teléfono empresariales quedan **Por configurar**. La factura también indica los datos fiscales del cliente pendientes. No se añaden impuestos sin configuración. Todos los documentos llevan **SIMULACIÓN · SIN VALIDEZ FISCAL**; el ejemplo no crea registros ni realiza una emisión electrónica.
 
-## Datos de demostración
-
-Se añadieron registros ficticios marcados como **Demo** o **[DEMO]**: seis pacientes, tres miembros del equipo, seis citas, categorías, tratamientos, insumos, proveedor, laboratorio y una caja de ejemplo cerrada con movimientos y comprobante de serie DEMO. Se completó el historial de los seis pacientes: cada uno tiene antecedentes, diagnóstico, odontograma, plan con detalles y evolución. Las direcciones, teléfonos y correos son ficticios. Los registros financieros de demostración aparecen en reportes y no tienen valor contable.
+## Fichas de pacientes
 
 En **Pacientes**, pulsa el nombre o **Ver ficha clínica** para abrir el historial completo. Sus botones permiten ir a planes, evoluciones, antecedentes y odontogramas. La dentición infantil se selecciona automáticamente cuando el diagnóstico contiene únicamente piezas infantiles.
 
-Para volver a ejecutar la carga sin duplicar registros:
+## Caja, reportes y pagos al personal
 
-```powershell
-node --import tsx server/seed-demo.ts
-```
-
-La carga es transaccional y deja el marcador `demo_20261010_v1` en `dentino_migrations`. El manifiesto con los registros creados se guarda en `DEMO_OUTPUT_DIR` (por defecto `work/demo`, fuera de git) y lo usa `server/complete-demo-history.ts`. No cambia las cuentas existentes. Los miembros del equipo ficticio tienen contraseñas aleatorias no publicadas; entra con tu cuenta habitual y consulta sus fichas desde Usuarios.
+- **Saldo de caja:** un único cálculo (`server/cash-summary.ts`) alimenta la pantalla de Caja, el cierre automático, las anulaciones y los reportes. Solo cuentan los movimientos vigentes.
+- **Informe de ventas diario (Excel):** en **Reportes**, elige el rango y pulsa **Descargar Excel** (`GET /api/reportes/ventas-diarias.xlsx?desde=AAAA-MM-DD&hasta=AAAA-MM-DD`). Hojas «Datos de ventas», «Informe de ventas» y «Egresos».
+- **Importar ventas desde Excel:** en **Reportes → Importar ventas desde Excel** (solo Administrador). Primero muestra una vista previa por día comparada con los subtotales del propio Excel; nada se guarda hasta confirmar. Los pacientes que no existen se crean con su nombre y datos provisionales (DNI `SIN-DNI-#####`): búscalos por «SIN-DNI» para completarlos. Importar el mismo archivo otra vez no duplica cobros.
+- **Pagos al personal:** en **Caja y comprobantes → Pagos al personal** (solo Administrador). Cada pago es un egreso de la caja abierta con su recibo numerado (serie PER). Un pago en efectivo no puede superar el efectivo disponible en caja. La anulación no borra nada y el recibo conserva su número.
 
 ## Verificación
 
@@ -157,7 +154,7 @@ La configuración entregada es local. Un despliegue requiere HTTPS, un usuario M
 - `TRUST_PROXY` (opcional): número de proxies de confianza (por ejemplo `1`) cuando la API corre detrás de un proxy HTTPS; necesario para que la cookie `Secure` y el límite por IP funcionen.
 - En producción `APP_ORIGIN` debe comenzar con `https://` y la cookie de sesión pasa a llamarse `__Host-dentino.sid`.
 - La API arranca solo si existen `DB_USER`, `DB_NAME`, `APP_ORIGIN` y un `SESSION_SECRET` de al menos 32 caracteres.
-- Límites: 300 solicitudes/min por IP en `/api`, 40 subidas/10 min, 60 reportes/min y 8 intentos fallidos/15 min por cuenta. Detalles en `AUDIT_REPORT.md` y `CHANGELOG.md`.
+- Límites: 300 solicitudes/min por IP en `/api`, 40 subidas/10 min, 60 reportes/min y 8 intentos fallidos/15 min por cuenta. Detalles en `CHANGELOG.md`.
 
 ### Configuración de la clínica y solicitudes públicas (2026-11-04)
 
@@ -204,7 +201,6 @@ El registro no se puede editar ni eliminar desde la aplicación. La columna Usua
 - Un diagnóstico firmado ya no puede editarse, pero sí recibir nuevas versiones del odontograma; la firma queda ligada a la versión vigente al firmar.
 - Los selectores de diagnóstico, plan, tratamiento y evolución muestran ahora el paciente y la fecha, para no enlazar un registro a otro paciente por error.
 - Migración aditiva `20261105_odontogram_versions`: crea las tablas de versiones y la versión 1 de cada odontograma existente; no modifica `odontograma_piezas`.
-- Herramienta de diagnóstico de solo lectura: `npx tsx server/diagnose-clinical.ts [id_paciente]` revisa planes, tratamientos y evoluciones sin mostrar datos personales.
 
 ### Historia clínica: planes con tratamientos y evoluciones (2026-11-05)
 

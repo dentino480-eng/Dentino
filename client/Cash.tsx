@@ -2,8 +2,8 @@ import {lazy,useEffect,useRef,useState,type FormEvent} from 'react';
 import {api} from './api';
 import {PAYMENT_METHODS} from '../shared/payment-methods';
 import {Tile,TileGrid} from './Tiles';
-import {label,type Row} from '../shared/modules';
-import {money,title,useLoad,Notice,Empty,Loading,Header,Badge,Modal,SimpleTable} from './ui';
+import type {Row} from '../shared/modules';
+import {money,useLoad,Notice,Empty,Loading,Header,Badge,Modal,SimpleTable} from './ui';
 const PatientPayments=lazy(()=>import('./PatientPayments').then(m=>({default:m.PatientPayments})));
 export function Cash({patient,plan,admin=true}:{patient:string;plan:string;admin?:boolean}){const [selected,setSelected]=useState<number|null>(null);const [version,setVersion]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false);const {data,error:loadError,loading}=useLoad('/caja',[version]);useEffect(()=>{const timer=setInterval(()=>setVersion(v=>v+1),60000);return()=>clearInterval(timer);},[]);const inFlight=useRef(false),attemptKey=useRef<string|null>(null);
  // Una clave por intento: si la red falla se reintenta con la misma clave y el servidor no duplica el movimiento.

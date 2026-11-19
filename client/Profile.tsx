@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {Mail,Phone,MapPin,Calendar,User as UserIcon,ShieldCheck} from 'lucide-react';
+import {Phone,MapPin,Calendar,User as UserIcon,ShieldCheck} from 'lucide-react';
 import {api} from './api';
 import {type User,Notice} from './ui';
 export function Profile({user,onUpdate}:{user:User;onUpdate:(user:User)=>void}){
@@ -8,7 +8,6 @@ export function Profile({user,onUpdate}:{user:User;onUpdate:(user:User)=>void}){
  async function save(e:FormEvent,password=false){e.preventDefault();setError('');setSuccess('');if(password&&nueva!==confirm){setError('Las contraseñas no coinciden');return;}setBusy(true);try{const r=await api(password?'/perfil/clave':'/perfil',password?'POST':'PUT',password?{actual,nueva}:info);onUpdate(r.user);setSuccess(password?'Contraseña actualizada.':'Perfil actualizado.');if(password){setActual('');setNueva('');setConfirm('');}}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  const initials=(user.nombre[0]||'')+(user.apellido[0]||'');
  const edad=info.fecha_nacimiento?new Date().getFullYear()-new Date(info.fecha_nacimiento).getFullYear():null;
- const sexoLabel=info.sexo==='M'?'Masculino':info.sexo==='F'?'Femenino':info.sexo==='Otro'?'Otro':'';
  return <>
   <header className="page-header">
    <div><span className="eyebrow">Mi perfil</span><h1>Mi perfil</h1><p>Administra tu información personal y credenciales de acceso.</p></div>
