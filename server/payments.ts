@@ -1,12 +1,14 @@
 import {Router} from 'express';
 import {serviceBalances} from './service-balances.js';
 import {automaticCash} from './automatic-cash.js';
+import {calcularResumenCaja} from './cash-summary.js';
+import {PAYMENT_METHODS} from '../shared/payment-methods.js';
 import {rows,exec,transaction} from './db.js';
 import {fail,positiveId,audit} from './resources.js';
 export const paymentsRouter=Router();
 const cents=(value:unknown)=>Math.round(Number(value)*100);
 const soles=(value:number)=>value/100;
-const methods=['Efectivo','Tarjeta','Transferencia','Yape','Plin'];
+const methods:readonly string[]=PAYMENT_METHODS;
 paymentsRouter.get('/:id/cuenta',async(req,res)=>{
  const id=positiveId(req.params.id);
  const data=await transaction(async db=>{
@@ -60,7 +62,7 @@ paymentsRouter.post('/:id/pagos/:movement/anular',async(req,res)=>{
   await exec('UPDATE caja_movimientos SET anulado=1,motivo_anulacion=?,anulado_por=?,fecha_anulacion=CURRENT_TIMESTAMP WHERE id_movimiento=?',[reason,req.session.user!.id_usuario,movementId],db);
   await exec('UPDATE planes_tratamiento SET monto_pagado=?,estado_pago=? WHERE id_plan=?',[soles(next),status,plan.id_plan],db);
   const cash=(await rows('SELECT estado FROM caja_cierres WHERE id_cierre=? FOR UPDATE',[movement.id_cierre],db))[0];
-  if(cash&&cash.estado==='Cerrada')await exec("UPDATE caja_cierres SET monto_cierre_calculado=ROUND(monto_apertura+(SELECT COALESCE(SUM(CASE WHEN tipo_movimiento='Ingreso' THEN monto ELSE -monto END),0) FROM caja_movimientos WHERE id_cierre=? AND anulado=0),2) WHERE id_cierre=?",[movement.id_cierre,movement.id_cierre],db);
+  if(cash&&cash.estado==='Cerrada')await exec('UPDATE caja_cierres SET monto_cierre_calculado=? WHERE id_cierre=?',[(await calcularResumenCaja({id_cierre:movement.id_cierre},db)).saldo,movement.id_cierre],db);
   await audit(req,'pagos',movementId,'anular',db);
   return {id_movimiento:movementId,monto:soles(amount),saldo_pendiente:soles(net-next),estado_pago:status};
  });res.json(result);

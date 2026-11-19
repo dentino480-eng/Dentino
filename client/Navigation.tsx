@@ -18,7 +18,7 @@ export function sectionsFor(user:User,modules:Module[]):Section[]{
   {key:'perfil',text:'Mi perfil',icon:UserIcon,tabs:[['perfil','Mi perfil']]}
  ];
  // Caja: Administrador y Recepcionista (que también cobra y emite comprobantes).
- if(admin||user.rol==='Recepcionista')list.push({key:'caja',text:'Caja y comprobantes',icon:Wallet,tabs:tabs([['caja','Caja',true],['comprobantes','Comprobantes']])});
+ if(admin||user.rol==='Recepcionista')list.push({key:'caja',text:'Caja y comprobantes',icon:Wallet,tabs:tabs([['caja','Caja',true],['pagos-personal','Pagos al personal',admin],['comprobantes','Comprobantes']])});
  const stock=tabs([['inventario','Insumos'],['movimientos-inventario','Movimientos de almacén'],['distribuidores','Distribuidores'],['laboratorios','Laboratorios']]);
  if(stock.length)list.push({key:'inventario',text:admin?'Inventario':'Proveedores',icon:Package,tabs:stock});
  list.push({key:'reportes',text:'Reportes',icon:FileText,tabs:[['reportes','Reportes']]});
@@ -27,7 +27,7 @@ export function sectionsFor(user:User,modules:Module[]):Section[]{
  return list.filter(x=>x.tabs.length>0);
 }
 // Rutas que no están en el menú pero pertenecen a una sección (se conservan todas las rutas anteriores).
-export const routeAlias:Record<string,string>={inicio:'dashboard',comprobante:'comprobantes','usuario-detalle':'usuarios'};
+export const routeAlias:Record<string,string>={inicio:'dashboard','recibo-personal':'pagos-personal',comprobante:'comprobantes','usuario-detalle':'usuarios'};
 export const patientRoutes=['historial','diagnosticos','antecedentes','examenes','planes','detalles','evoluciones','arcos'];
 export function tabOf(key:string,section?:Section){const k=key.startsWith('categorias-')?'categorias':routeAlias[key]||key;return section?.tabs.some(([t])=>t===k)?k:section?.tabs[0]?.[0];}
 export function sectionOf(key:string,sections:Section[]){if(patientRoutes.includes(key))return sections.find(s=>s.key==='pacientes');const k=key.startsWith('categorias-')?'categorias':routeAlias[key]||key;return sections.find(s=>s.tabs.some(([t])=>t===k));}

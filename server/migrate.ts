@@ -4,6 +4,7 @@ import {migratePayments} from './payment-migration.js';
 import {migrateServices} from './service-migration.js';
 import {migrateSecurity} from './security-migration.js';
 import {migrateIndexes} from './index-migration.js';
+import {migrateStaffPayments} from './staff-payments-migration.js';
 export async function migrate(){
  async function add(table:string,column:string,definition:string){if(!(await rows('SELECT 1 FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',[table,column])).length)await exec(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);}
  await add('usuarios','cambio_clave_pendiente','TINYINT(1) NOT NULL DEFAULT 0');
@@ -13,7 +14,7 @@ export async function migrate(){
  await add('usuarios','especialidad','VARCHAR(100) NULL');
  await add('categorias_pacientes','descuento_tipo',"ENUM('Porcentaje','Importe fijo') NOT NULL DEFAULT 'Porcentaje'");
  await exec('CREATE TABLE IF NOT EXISTS dentino_migrations (version VARCHAR(80) PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)');
- if((await rows('SELECT 1 FROM dentino_migrations WHERE version=?',['20261010_typescript'])).length){await migratePayments();await migrateServices();await migrateSecurity();await migrateIndexes();return;}
+ if((await rows('SELECT 1 FROM dentino_migrations WHERE version=?',['20261010_typescript'])).length){await migratePayments();await migrateServices();await migrateSecurity();await migrateIndexes();await migrateStaffPayments();return;}
  await add('caja_movimientos','descuento','DECIMAL(10,2) NOT NULL DEFAULT 0');
  await add('pacientes','archivado','TINYINT(1) NOT NULL DEFAULT 0');
  await add('antecedentes_medicos','ultima_actualizacion','TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
@@ -32,5 +33,6 @@ export async function migrate(){
  await migrateServices();
  await migrateSecurity();
  await migrateIndexes();
+ await migrateStaffPayments();
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){await migrate();console.log('Migración aditiva completada; datos existentes conservados.');await pool.end();}

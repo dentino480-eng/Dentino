@@ -4,6 +4,8 @@ import PDFDocument from 'pdfkit';
 import {rows} from './db.js';
 import {fail} from './resources.js';
 import {loadSettings} from './settings.js';
+import {excelReports,sendWorkbook} from './excel-reports.js';
+import {validDate} from './cash-summary.js';
 export const reportsRouter=Router();
 const titles:Record<string,string>={pacientes:'Reporte de pacientes',citas:'Reporte de citas',ingresos:'Ingresos y egresos',planes:'Planes de tratamiento',tratamientos:'Tratamientos más solicitados',inventario:'Inventario',doctores:'Rendimiento por doctor'};
 // Rango en citas, evoluciones e ingresos atribuidos al doctor del diagnóstico del plan.
@@ -18,6 +20,14 @@ const doctorsSql=`SELECT CONCAT(u.nombre,' ',u.apellido) doctor,u.rol,
  FROM usuarios u WHERE u.rol IN ('Doctor','Doctor externo') AND u.estado='Activo'`;
 const money=/monto|importe|costo|ingresos|pagado|descuento|precio/;
 const cell=(key:string,value:unknown)=>{if(value===null||value===undefined||value==='')return '—';if(typeof value==='number'&&money.test(key))return 'S/ '+value.toFixed(2);const text=String(value).replace('T',' ').replace(/\.\d{3}Z?$/,'');const d=/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2})(?::\d{2})?)?$/.exec(text);return d?`${d[3]}/${d[2]}/${d[1]}${d[4]&&d[4]!=='00:00'?' '+d[4]:''}`:text;};
+
+// Reportes Excel con formato propio (p. ej. /ventas-diarias.xlsx). Se registran antes de '/:kind'.
+for(const [name,report] of Object.entries(excelReports))reportsRouter.get(`/${name}.xlsx`,async(req,res)=>{
+ if(!report.roles.includes(req.session.user!.rol))fail(403,'Tu rol no tiene acceso a este reporte');
+ const desde=String(req.query.desde||''),hasta=String(req.query.hasta||'');
+ if(!validDate(desde)||!validDate(hasta)||desde>hasta)fail(400,'Indica un rango de fechas válido (desde y hasta, AAAA-MM-DD)');
+ await sendWorkbook(res,await report.build(desde,hasta));
+});
 
 reportsRouter.get('/:kind',async(req,res)=>{const kind=String(req.params.kind),start=String(req.query.inicio||'1900-01-01'),end=String(req.query.fin||'2100-12-31');if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||start>end)fail(400,'Rango de fechas inválido');if(['ingresos','inventario','planes','doctores'].includes(kind)&&req.session.user!.rol!=='Administrador')fail(403,'Necesitas el rol Administrador');if(kind==='pacientes'&&!['Administrador','Recepcionista'].includes(req.session.user!.rol))fail(403,'Tu rol no tiene acceso a este reporte');const definitions:Record<string,string>={pacientes:'SELECT nombre,apellido,dni,telefono,sexo,fecha_registro FROM pacientes WHERE DATE(fecha_registro) BETWEEN ? AND ?',citas:'SELECT c.fecha,c.hora,c.estado,c.motivo,CONCAT(p.nombre," ",p.apellido) paciente,CONCAT(u.nombre," ",u.apellido) doctor FROM citas c JOIN pacientes p ON p.id_paciente=c.id_paciente JOIN usuarios u ON u.id_usuario=c.id_doctor WHERE DATE(c.fecha) BETWEEN ? AND ?',ingresos:'SELECT fecha_movimiento,tipo_movimiento,monto,descuento,metodo_pago,descripcion FROM caja_movimientos WHERE anulado=0 AND DATE(fecha_movimiento) BETWEEN ? AND ?',planes:'SELECT p.id_plan,CONCAT(pac.nombre," ",pac.apellido) paciente,p.costo_total,p.monto_pagado,p.estado_plan,p.estado_pago,p.fecha_creacion FROM planes_tratamiento p JOIN diagnosticos d ON d.id_diagnostico=p.id_diagnostico JOIN pacientes pac ON pac.id_paciente=d.id_paciente WHERE DATE(p.fecha_creacion) BETWEEN ? AND ?',tratamientos:'SELECT t.nombre_tratamiento,COUNT(*) procedimientos,SUM(dt.costo_unitario) importe FROM planes_tratamiento_detalle dt JOIN catalogo_tratamientos t ON t.id_tratamiento=dt.id_tratamiento JOIN planes_tratamiento p ON p.id_plan=dt.id_plan WHERE DATE(p.fecha_creacion) BETWEEN ? AND ? GROUP BY t.id_tratamiento,t.nombre_tratamiento ORDER BY procedimientos DESC',inventario:'SELECT nombre_insumo,stock_actual,stock_minimo,unidad_medida,ubicacion,fecha_vencimiento_proxima FROM inventario_insumos',doctores:doctorsSql};
  let sql=definitions[kind]||fail(404,'Reporte no encontrado');const params:any[]=kind==='inventario'?[]:kind==='doctores'?Array.from({length:6},()=>[start,end]).flat():[start,end];const filters:Record<string,string>={sexo:'sexo',doctor:kind==='doctores'?'u.id_usuario':'c.id_doctor',estado:kind==='planes'?'p.estado_plan':'c.estado',metodo_pago:'metodo_pago'};for(const [key,column] of Object.entries(filters)){if(req.query[key]&&((kind==='pacientes'&&key==='sexo')||(['citas','doctores'].includes(kind)&&key==='doctor')||(kind==='citas'&&key==='estado')||(kind==='planes'&&key==='estado')||(kind==='ingresos'&&key==='metodo_pago'))){if(typeof req.query[key]!=='string')fail(400,'Filtro inválido');sql+=' AND '+column+'=?';params.push(String(req.query[key]));}}
