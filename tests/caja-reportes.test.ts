@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
+import fs from 'node:fs';
 import 'dotenv/config';
 // Solo módulos sin conexión aquí: server/db.ts crea el pool al importarse y debe apuntar a la base aislada.
 import {resumir,type MovimientoCaja} from '../shared/cash-core.js';
@@ -242,6 +243,106 @@ describe('Caja, informe de ventas y pagos al personal (base aislada)',()=>{
    await assert.rejects(staff.registrarPagoPersonal({id_empleado:5,concepto:'Otro',monto:1,metodo_pago:'Yape'},admin),{status:409});
    await staff.anularPagoPersonal(p.id_pago_personal,'Caja ya cerrada',admin);
    assert.equal(Number((await q('SELECT monto_cierre_calculado c FROM caja_cierres WHERE id_cierre=?',[openCash]))[0].c),saldo+50);
+  });
+ });
+
+ describe('importación de ventas desde Excel',()=>{
+  // Mismo formato que el «Informe de ventas diario» original (cabecera en la fila 8, columna B), con fechas de 2025
+  // para no mezclarse con el resto de la base de prueba.
+  const Y=(iso:string)=>iso.replace('2026-','2025-');
+  let imp:typeof import('../server/sales-import.js');
+  let file:Buffer;const rowOf:Record<string,number>={};
+  before(async()=>{
+   imp=await import('../server/sales-import.js');
+   const wb=new ExcelJS.Workbook();const ws=wb.addWorksheet('Datos de ventas');
+   ws.getCell('B2').value='VENTAS CAJA DENTAL DENTINO ';
+   ws.getRow(8).values=[null,'FECHA','HORA','MEDIO DE PAGO ','PACIENTE','Columna3','Columna1','MONTO','TOTAL','TOTAL2','TOTAL3','TOTAL YAPE','TOTAL EN EFECTIVO '] as any;
+   let n=9;const add=(values:any[])=>{ws.getRow(n).values=[null,...values];return n++;};
+   const day=(d:string)=>excel.filter(([f,,p])=>f===d&&p!=='KIRA POLO');
+   for(const [d,yape,cash] of [['2026-10-12',280,330],['2026-10-13',450,360],['2026-10-14',1404,150]] as [string,number,number][]){
+    for(const [f,m,p,monto] of day(d)){const r=add([new Date(Y(f)+'T00:00:00Z'),null,m,p,null,null,p==='SAMUEL YARASCA'&&f==='2026-10-12'?'s/20.00':monto,monto]);rowOf[p+f]=r;
+     if(f==='2026-10-12'&&p==='MARIANA CISNEROS')rowOf.kira=add([new Date(Y(f)+'T00:00:00Z'),null,'YAPE ','KIRA POLO',null,null,150,150,null,null,'PAGO CONTROL DE ORTODONCIA','DEL VIERNES 16/10']);}
+    add([null,null,null,null,null,null,null,null,null,null,yape,cash]);
+   }
+   rowOf.karla=rowOf['KARLA PARTIDA2026-10-13'];ws.getCell(rowOf.karla,12).value='PAGO BRASKET S/30.00 + S/150.00 CONTROL CAPTURA 09/10/26';
+   rowOf.tarjera=add([new Date('2025-10-15T00:00:00Z'),null,'TARJERA','Nueva Paciente Importada',null,null,50,50]);
+   add([null,null,null,null,null,null,'MIERCOLES','CAJA CHICA',null,null,33.7]);
+   add([null,null,null,null,null,null,null,'LUNES']);
+   add([new Date('2025-10-16T00:00:00Z')]);
+   file=Buffer.from(await wb.xlsx.writeBuffer() as ArrayBuffer);
+  });
+
+  test('vista previa: concilia con los subtotales del Excel y no escribe nada',async()=>{
+   const before=(await q('SELECT (SELECT COUNT(*) FROM caja_movimientos) m,(SELECT COUNT(*) FROM pacientes) p'))[0];
+   const v=await imp.vistaPreviaVentas(file);
+   const byDay=Object.fromEntries(v.dias.map(d=>[d.fecha,d]));
+   assert.deepEqual(byDay['2025-10-12'].subtotales,{YAPE:280,EFECTIVO:330});assert.equal(byDay['2025-10-12'].coincide,true);
+   assert.deepEqual(byDay['2025-10-13'].subtotales,{YAPE:450,EFECTIVO:360});assert.equal(byDay['2025-10-13'].coincide,true);
+   assert.deepEqual(byDay['2025-10-14'].subtotales,{YAPE:1404,EFECTIVO:150});assert.equal(byDay['2025-10-14'].coincide,true);
+   const kira=v.filas.find(f=>f.fila===rowOf.kira)!;assert.equal(kira.fecha,'2025-10-16');assert.equal(kira.movida,true);
+   const karla=v.filas.find(f=>f.fila===rowOf.karla)!;assert.equal(karla.fecha,'2025-10-13');assert.equal(karla.movida,false);
+   const tarjera=v.filas.find(f=>f.fila===rowOf.tarjera)!;assert.equal(tarjera.metodo,'Tarjeta');assert.ok(tarjera.avisos.some(a=>a.includes('TARJERA')));
+   assert.equal(v.filas.find(f=>f.paciente==='SAMUEL YARASCA'&&f.fecha==='2025-10-12')!.monto,20);// MONTO «s/20.00»
+   assert.ok(v.ignoradas.some(i=>i.texto.includes('CAJA CHICA')));assert.equal(v.resumen.con_error,0);
+   assert.equal(v.resumen.nuevas,28);assert.equal(v.resumen.total_nuevas,610+810+1554+150+50);
+   assert.ok(v.filas.find(f=>f.paciente==='MAYTE YARASCA')!.paciente_existente);// ya existe en la base (fixture)
+   const after=(await q('SELECT (SELECT COUNT(*) FROM caja_movimientos) m,(SELECT COUNT(*) FROM pacientes) p'))[0];
+   assert.deepEqual(after,before);
+  });
+
+  test('ajustes manuales: excluir una fila y cambiar su fecha o su medio de pago',async()=>{
+   const v=await imp.vistaPreviaVentas(file,{excluir:[rowOf.tarjera],fechas:{[rowOf.kira]:'2025-10-12'},metodos:{[rowOf.karla]:'Yape'}});
+   assert.equal(v.filas.find(f=>f.fila===rowOf.tarjera)!.estado,'excluida');assert.equal(v.resumen.nuevas,27);
+   assert.equal(v.filas.find(f=>f.fila===rowOf.kira)!.fecha,'2025-10-12');
+   assert.equal(v.dias.find(d=>d.fecha==='2025-10-12')!.coincide,false);// el usuario lo devolvió al 12/10: ya no cuadra
+   assert.equal(v.filas.find(f=>f.fila===rowOf.karla)!.metodo,'Yape');
+   await assert.rejects(imp.vistaPreviaVentas(file,{fechas:{[rowOf.kira]:'2025-02-30'}}),{status:400});
+   await assert.rejects(imp.vistaPreviaVentas(file,{metodos:{[rowOf.kira]:'Bitcoin'}}),{status:400});
+   await assert.rejects(imp.vistaPreviaVentas(Buffer.from('no es un excel')),{status:400});
+  });
+
+  test('importación: cobros en cajas cerradas por día, pacientes nuevos provisionales y subtotales iguales al Excel',async()=>{
+   const patientsBefore=(await q('SELECT COUNT(*) n FROM pacientes'))[0].n;
+   const r=await imp.importarVentas(file,{},admin);
+   assert.equal(r.importadas,28);assert.equal(r.pacientes_creados,1);assert.equal(r.cajas,5);
+   assert.equal((await q('SELECT COUNT(*) n FROM pacientes'))[0].n,patientsBefore+1);
+   const created=(await q("SELECT nombre,apellido,dni FROM pacientes WHERE dni LIKE 'SIN-DNI-%'"))[0];
+   assert.deepEqual([created.nombre,created.apellido,created.dni],['Nueva','Paciente Importada','SIN-DNI-00001']);
+   const s=await cash.calcularResumenCaja({desde:'2025-10-12',hasta:'2025-10-16'});
+   assert.deepEqual(s.dias.map(d=>[d.fecha,d.ingresos_por_metodo.YAPE??0,d.ingresos_por_metodo.EFECTIVO??0]),[['2025-10-12',280,330],['2025-10-13',450,360],['2025-10-14',1404,150],['2025-10-15',0,0],['2025-10-16',150,0]]);
+   assert.equal(s.dias[3].ingresos_por_metodo.TARJETA,50);
+   const cajas=await q("SELECT c.estado,c.monto_cierre_calculado,SUM(m.monto) s FROM caja_cierres c JOIN caja_movimientos m ON m.id_cierre=c.id_cierre WHERE m.clave_pago LIKE 'XLS-%' GROUP BY c.id_cierre");
+   assert.equal(cajas.length,5);for(const c of cajas){assert.equal(c.estado,'Cerrada');assert.equal(Number(c.monto_cierre_calculado),Number(c.s));}
+   const kira=(await q("SELECT DATE_FORMAT(m.fecha_movimiento,'%Y-%m-%d') fecha_movimiento,m.descripcion FROM caja_movimientos m JOIN pacientes p ON p.id_paciente=m.id_paciente WHERE p.nombre='KIRA' AND m.clave_pago LIKE 'XLS-%'"))[0];
+   assert.ok(String(kira.fecha_movimiento).startsWith('2025-10-16'));assert.match(kira.descripcion,/fecha en el Excel: 12\/10\/2025/);assert.match(kira.descripcion,/DEL VIERNES 16\/10/);
+   assert.equal((await q("SELECT COUNT(*) n FROM dentino_audit WHERE modulo='importacion_ventas' AND accion='importar'"))[0].n,1);
+  });
+
+  test('reimportar el mismo archivo no duplica cobros ni pacientes',async()=>{
+   const before=(await q('SELECT (SELECT COUNT(*) FROM caja_movimientos) m,(SELECT COUNT(*) FROM pacientes) p,(SELECT COUNT(*) FROM caja_cierres) c'))[0];
+   const v=await imp.vistaPreviaVentas(file);assert.equal(v.resumen.nuevas,0);assert.equal(v.resumen.importadas,28);
+   const r=await imp.importarVentas(file,{},admin);assert.equal(r.importadas,0);
+   assert.deepEqual((await q('SELECT (SELECT COUNT(*) FROM caja_movimientos) m,(SELECT COUNT(*) FROM pacientes) p,(SELECT COUNT(*) FROM caja_cierres) c'))[0],before);
+  });
+
+  test('HTTP: solo Administrador importa; el archivo debe ser .xlsx',async()=>{
+   const login=async(correo:string)=>{let cookie='',csrf='';const call=async(url:string,method='GET',body?:any)=>{const form=body instanceof FormData;const r=await fetch('http://127.0.0.1:3102'+url,{method,headers:{Cookie:cookie,...(form?{}:{'Content-Type':'application/json'}),'X-CSRF-Token':csrf},body:body===undefined?undefined:form?body:JSON.stringify(body)});const set=r.headers.getSetCookie();if(set.length)cookie=set.map(c=>c.split(';')[0]).join('; ');const data:any=await r.json();if(data?.csrf)csrf=data.csrf;return {status:r.status,data};};await call('/api/auth/me');await call('/api/auth/login','POST',{correo,contrasena:'CajaPrueba_10!'});await call('/api/auth/me');return call;};
+   const upload=(name:string,content:BlobPart)=>{const f=new FormData();f.append('archivo',new Blob([content]),name);return f;};
+   const adm=await login('u1@caja.local'),rec=await login('u3@caja.local');
+   const ok=await adm('/api/importaciones/ventas/vista-previa','POST',upload('ventas.xlsx',new Uint8Array(file)));
+   assert.equal(ok.status,200,JSON.stringify(ok.data));assert.equal(ok.data.resumen.importadas,28);
+   assert.equal((await rec('/api/importaciones/ventas/vista-previa','POST',upload('ventas.xlsx',new Uint8Array(file)))).status,403);
+   assert.equal((await adm('/api/importaciones/ventas/vista-previa','POST',upload('ventas.csv','a,b'))).status,400);
+   assert.equal((await adm('/api/importaciones/ventas','POST',upload('ventas.xlsx','PK no es excel'))).status,400);
+  });
+
+  const realFile='C:/Users/P_A_N/Downloads/Informe de ventas diario1 caja dental dentino Ariana.xlsx';
+  test('Excel original (si está en esta computadora): sus subtotales del 12 al 15/10 cuadran y no hay errores',{skip:!fs.existsSync(realFile)&&'archivo original no disponible'},async()=>{
+   const v=await imp.vistaPreviaVentas(fs.readFileSync(realFile));
+   assert.equal(v.resumen.con_error,0);
+   const sub=Object.fromEntries(v.dias.filter(d=>d.subtotales_excel).map(d=>[d.fecha,[d.subtotales.YAPE,d.subtotales.EFECTIVO,d.coincide]]));
+   assert.deepEqual(sub,{'2026-10-12':[280,330,true],'2026-10-13':[450,360,true],'2026-10-14':[1404,150,true],'2026-10-15':[250,1264,true]});
+   assert.equal(v.filas.find(f=>f.paciente==='KIRA POLO')!.fecha,'2026-10-16');
   });
  });
 });

@@ -39,7 +39,8 @@ export async function clean(mod:Module,body:Record<string,any>,creating:boolean)
    if(field.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))fail(400,`${field.label}: fecha inválida`);
    if(field.type==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))fail(400,'Hora inválida');
    if(/^(telefono|ruc|numero_colegiatura)$/.test(field.name)&&!/^\d+$/.test(value))fail(400,`${field.label} solo admite números`);
-   if(field.name==='dni'&&!/^\d{8,15}$/.test(value))fail(400,'El DNI debe tener entre 8 y 15 dígitos');
+   // SIN-DNI-#####: DNI provisional de pacientes creados al importar ventas desde Excel (se reemplaza al completar la ficha).
+   if(field.name==='dni'&&!/^\d{8,15}$/.test(value)&&!/^SIN-DNI-\d{5,7}$/.test(value))fail(400,'El DNI debe tener entre 8 y 15 dígitos');
    if(/^(precio_base|monto_pagado|descuento_aplicado|costo_unitario|stock_minimo|duracion_estimada|duracion_minutos|descuento_porcentaje)$/.test(field.name)&&value<0)fail(400,`${field.label} no puede ser negativo`);
    if(field.name==='ruta_archivo'&&!/^uploads\/examenes\/[A-Za-z0-9_.-]+\.(pdf|png|jpg|jpeg|webp)$/i.test(value))fail(400,'Selecciona un archivo clínico válido');
    if(field.name==='contrasena'){if(value.length<8)fail(400,'La contraseña debe tener al menos 8 caracteres');value=await bcrypt.hash(value,12);}

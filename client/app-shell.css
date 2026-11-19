@@ -192,3 +192,15 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--c-focus);outline-of
 .report-export{display:flex;flex-wrap:wrap;align-items:flex-end;gap:15px}
 .report-export label{flex:1;min-width:130px;max-width:220px}
 @media(width<=760px){.report-export label{max-width:none}.report-export .button{width:100%;justify-content:center}}
+
+/* Importación de ventas desde Excel */
+.import-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+.import-stats div{border:1px solid var(--c-line);border-radius:var(--radius-md);padding:12px 14px;display:grid;gap:4px}
+.import-stats span{font-size:13px;color:var(--c-text-muted)}
+.import-stats strong{font-size:22px;font-variant-numeric:tabular-nums}
+.import-stats .bad strong{color:var(--c-danger,#b42318)}
+.import-notes{margin:0;padding-left:16px;display:grid;gap:4px;font-size:12px}
+.import-notes .bad{color:var(--c-danger,#b42318);list-style:none;margin-left:-16px}
+.import-ignored{margin:16px 0;font-size:13px}
+.import-ignored summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.tile input[type=date],.tile select{min-height:40px;max-width:100%}
