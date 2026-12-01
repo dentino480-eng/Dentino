@@ -17,7 +17,7 @@ export function money(value:unknown){const n=Number(value);if(!Number.isFinite(n
 financeRouter.get('/:id/detalle',async(req,res)=>{
  const id=positiveId(req.params.id);
  const detail=await transaction(async db=>{
-  const caja=(await rows('SELECT c.*,CONCAT(u.nombre," ",u.apellido) responsable FROM caja_cierres c LEFT JOIN usuarios u ON u.id_usuario=c.id_usuario_caja WHERE c.id_cierre=? FOR SHARE',[id],db))[0]||fail(404,'Caja no encontrada');
+  const caja=(await rows('SELECT c.*,CONCAT(u.nombre," ",u.apellido) responsable FROM caja_cierres c LEFT JOIN usuarios u ON u.id_usuario=c.id_usuario_caja WHERE c.id_cierre=? FOR SHARE OF c',[id],db))[0]||fail(404,'Caja no encontrada');
   const movements=await rows('SELECT m.*,cat.nombre_categoria categoria,CONCAT(p.nombre," ",p.apellido) paciente FROM caja_movimientos m LEFT JOIN categorias_movimientos cat ON cat.id_categoria=m.id_categoria_mov LEFT JOIN pacientes p ON p.id_paciente=m.id_paciente WHERE m.id_cierre=? ORDER BY m.fecha_movimiento,m.id_movimiento',[id],db);
   const resumen=await calcularResumenCaja({id_cierre:id},db);
   return {caja,movements,ingresos:resumen.ingresos,egresos:resumen.egresos,saldo:resumen.saldo,resumen:{...resumen,movimientos:undefined}};

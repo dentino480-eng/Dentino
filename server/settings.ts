@@ -33,7 +33,7 @@ settingsRouter.put('/',async(req,res)=>{
   values[key]=value;
  }
  await transaction(async db=>{
-  for(const [key,value] of Object.entries(values))await exec('INSERT INTO configuracion_clinica(clave,valor) VALUES (?,?) ON DUPLICATE KEY UPDATE valor=VALUES(valor)',[key,value],db);
+  for(const [key,value] of Object.entries(values))await exec('INSERT INTO configuracion_clinica(clave,valor) VALUES (?,?) ON CONFLICT (clave) DO UPDATE SET valor=EXCLUDED.valor',[key,value],db);
   // La página pública lee su contacto de secciones_pagina; se mantiene sincronizado desde este único formulario.
   const mirror:Record<string,string>={direccion:'contacto_direccion',telefono:'contacto_telefono',correo:'contacto_email',horario:'contacto_horario'};
   for(const [key,section] of Object.entries(mirror))if(key in values)await exec('UPDATE secciones_pagina SET titulo=? WHERE seccion_key=?',[values[key],section],db);

@@ -4,7 +4,7 @@ import {rows,exec,pool,type DB} from './db.js';
 export const FACES=['cara_vestibular','cara_palatina','cara_lingual','cara_mesial','cara_distal','cara_oclusal','estado_general_pieza'];
 const keyOf=(piece?:Record<string,any>)=>FACES.map(f=>piece?.[f]??'').join('|');
 async function columns(db:DB){
- const found=(await rows('SELECT COLUMN_NAME c FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME="odontograma_piezas"',[],db)).map((r:any)=>r.c);
+ const found=(await rows("SELECT `COLUMN_NAME` c FROM dentino_columns WHERE `TABLE_NAME`='odontograma_piezas'",[],db)).map((r:any)=>r.c);
  return FACES.filter(f=>found.includes(f));
 }
 async function copyCurrent(versionId:number,diagnosis:number,db:DB){

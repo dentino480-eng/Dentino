@@ -1,21 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import mysql from 'mysql2/promise';
+import {createTestDatabase,connect} from './pg-test-db.js';
 import bcrypt from 'bcryptjs';
 import 'dotenv/config';
 import {serviceBalances} from '../server/service-balances.js';
 test('Reparto de descuentos estable y exacto hasta el centavo',()=>{const balances=serviceBalances([{id_detalle_plan:3,costo_unitario:0.01},{id_detalle_plan:1,costo_unitario:0.01},{id_detalle_plan:2,costo_unitario:0.01}],[],0.01);assert.deepEqual(balances.map(d=>[d.id_detalle_plan,d.total_servicio]),[[1,0.01],[2,0.01],[3,0]]);});
 test('Flujos de Dentino sobre una base aislada: auth, permisos, clínica, caja, inventario y reportes',async()=>{
- const name='dentino_validation_'+Date.now();const db=await mysql.createConnection({host:process.env.DB_HOST,port:Number(process.env.DB_PORT),user:process.env.DB_USER,password:process.env.DB_PASSWORD,multipleStatements:false});let server:ReturnType<typeof spawn>|undefined;
+ const name='dentino_validation_'+Date.now();const testDb=await createTestDatabase(name);const db=testDb.db;let server:ReturnType<typeof spawn>|undefined;
  try{
-  await db.query('CREATE DATABASE `'+name+'` CHARACTER SET utf8mb4');const [tables]:any=await db.query('SHOW TABLES FROM `'+process.env.DB_NAME+'`');await db.query('USE `'+name+'`');await db.query('SET FOREIGN_KEY_CHECKS=0');
-  for(const table of tables){const tableName=Object.values(table)[0] as string;const [create]:any=await db.query('SHOW CREATE TABLE `'+process.env.DB_NAME+'`.`'+tableName+'`');await db.query(create[0]['Create Table']);}await db.query('SET FOREIGN_KEY_CHECKS=1');
   const password='DentinoValidation_10!';const hash=await bcrypt.hash(password,10);const phpHash=hash.replace('$2b$','$2y$');
   for(const [id,rol,email] of [[1,'Administrador','admin@validation.local'],[2,'Doctor','doctor@validation.local'],[3,'Recepcionista','recepcion@validation.local'],[4,'Doctor externo','externo@validation.local'],[5,'Doctor','doctor2@validation.local']])await db.execute('INSERT INTO usuarios(id_usuario,nombre,apellido,dni,direccion,telefono,correo,contrasena,rol,turno,estado) VALUES (?,"Prueba","Aislada",?,"Validación","999999999",?,?,?,"Mañana","Activo")',[id,String(90000000+Number(id)),email,phpHash,rol]);
   await db.execute('INSERT INTO categorias_citas(id_categoria,nombre_categoria,duracion_minutos,color,estado) VALUES (1,"Control",30,"#007bff","Activo")');
   await db.execute('INSERT INTO catalogo_tratamientos(id_tratamiento,nombre_tratamiento,precio_base,duracion_estimada,estado) VALUES (1,"Control de prueba",80,30,"Activo")');
-  server=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:process.cwd(),env:{...process.env,DB_NAME:name,PORT:'3101',NODE_ENV:'test',API_RATE_LIMIT:'5000',APP_ORIGIN:'http://127.0.0.1:3101',SMTP_HOST:'127.0.0.1',SMTP_PORT:'1',SMTP_FROM:'dentino@example.com',NOTIFY_EMAIL:'admin@example.com'},stdio:['ignore','pipe','pipe']});let output='';server.stdout?.on('data',b=>output+=b.toString());server.stderr?.on('data',b=>output+=b.toString());
+  server=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:process.cwd(),env:{...process.env,DATABASE_URL:testDb.url,PORT:'3101',NODE_ENV:'test',API_RATE_LIMIT:'5000',APP_ORIGIN:'http://127.0.0.1:3101',SMTP_HOST:'127.0.0.1',SMTP_PORT:'1',SMTP_FROM:'dentino@example.com',NOTIFY_EMAIL:'admin@example.com'},stdio:['ignore','pipe','pipe']});let output='';server.stdout?.on('data',b=>output+=b.toString());server.stderr?.on('data',b=>output+=b.toString());
   server.on('error',e=>output+=e.message);server.on('exit',(code)=>output+=' Exit: '+code);let up=false;for(let i=0;i<500;i++){try{const r=await fetch('http://127.0.0.1:3101/api/health');if(r.ok){up=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(up,'API de validación no inició: '+output);
   const client=()=>{let cookie='',csrf='';return async(url:string,method='GET',body?:any)=>{const form=body instanceof FormData;const r=await fetch('http://127.0.0.1:3101'+url,{method,headers:{Cookie:cookie,...(form?{}:{'Content-Type':'application/json'}),'X-CSRF-Token':csrf},body:body===undefined?undefined:form?body:JSON.stringify(body)});const cookies=r.headers.getSetCookie();if(cookies.length)cookie=cookies.map(c=>c.split(';')[0]).join('; ');const contentType=r.headers.get('content-type')||'';const data=contentType.includes('application/json')?await r.json():await r.arrayBuffer();if(data.csrf)csrf=data.csrf;return{status:r.status,data,r};};};
   const admin=client();assert.equal((await admin('/api/recursos/pacientes')).status,401);await admin('/api/auth/me');assert.equal((await admin('/api/auth/login','POST',{correo:'admin@validation.local',contrasena:password})).status,200);
@@ -66,7 +64,7 @@ test('Flujos de Dentino sobre una base aislada: auth, permisos, clínica, caja, 
   await db.execute('UPDATE caja_cierres SET fecha_apertura=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 25 HOUR) WHERE id_cierre=?',[paymentCash.data.id]);
   const rolled=await admin('/api/caja');assert.equal(rolled.status,200);assert.notEqual(rolled.data.active.id_cierre,paymentCash.data.id);
   const autoClosed=await admin('/api/caja/'+paymentCash.data.id+'/detalle');assert.equal(autoClosed.data.caja.estado,'Cerrada');assert.equal(autoClosed.data.caja.cierre_automatico,1);assert.equal(Number(autoClosed.data.caja.monto_cierre_calculado),170);assert.equal(autoClosed.data.caja.monto_cierre_real,null);assert.equal(autoClosed.data.caja.diferencia,null);
-  const [duration]:any=await db.query('SELECT TIMESTAMPDIFF(HOUR,fecha_apertura,fecha_cierre) hours FROM caja_cierres WHERE id_cierre=?',[paymentCash.data.id]);assert.equal(duration[0].hours,24);
+  const [duration]:any=await db.query('SELECT CAST(EXTRACT(EPOCH FROM fecha_cierre-fecha_apertura)/3600 AS INTEGER) hours FROM caja_cierres WHERE id_cierre=?',[paymentCash.data.id]);assert.equal(duration[0].hours,24);
   assert.equal((await admin('/api/caja')).data.active.id_cierre,rolled.data.active.id_cierre);
   assert.equal((await admin('/api/caja/cerrar','POST',{monto_cierre_real:80})).status,404);
   assert.equal((await admin('/api/caja/pacientes/'+patientId+'/pagos','POST',payment)).status,200);
@@ -183,7 +181,7 @@ assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.i
    const perDoctor=await admin('/api/reportes/doctores?inicio='+today+'&fin='+today);assert.equal(perDoctor.status,200);const row=perDoctor.data.find((r:any)=>r.doctor==='Prueba Aislada'&&r.rol==='Doctor');assert.ok(row&&row.atendidas>=1);
    assert.equal((await receptionist('/api/reportes/doctores')).status,403);assert.equal((await doctor('/api/reportes/doctores')).status,403);
    for(const kind of ['citas','doctores','inventario']){const pdf=await admin('/api/reportes/'+kind+'?inicio=2026-01-01&fin=2026-12-31&format=pdf');assert.equal(pdf.status,200);assert.equal(pdf.r.headers.get('content-type'),'application/pdf');assert.equal(Buffer.from(pdf.data as ArrayBuffer).subarray(0,5).toString(),'%PDF-');}
-   const [indexes]:any=await db.query("SELECT COUNT(DISTINCT INDEX_NAME) n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND INDEX_NAME IN ('idx_citas_fecha','idx_citas_doctor_fecha','idx_movimientos_fecha')");assert.equal(Number(indexes[0].n),3);
+   const [indexes]:any=await db.query("SELECT COUNT(*) n FROM pg_indexes WHERE schemaname='public' AND indexname IN ('citas_idx_citas_fecha','citas_idx_citas_doctor_fecha','caja_movimientos_idx_movimientos_fecha')");assert.equal(Number(indexes[0].n),3);
   }
   // Auditoría 2, hallazgos medios.
   {
@@ -225,7 +223,7 @@ assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.i
    // M-06: si un comprobante se confirma mientras se anula su pago, la anulación debe verlo y rechazarse (409).
    const raceAccount=(await admin('/api/caja/pacientes/'+other.data.id+'/cuenta')).data;const racePlan=raceAccount.planes.find((p:any)=>p.saldo_pendiente>0&&p.detalles.some((d:any)=>d.saldo_servicio>0));assert.ok(racePlan);
    const racePay=await admin('/api/caja/pacientes/'+other.data.id+'/pagos','POST',{id_plan:racePlan.id_plan,id_detalle_plan:racePlan.detalles.find((d:any)=>d.saldo_servicio>0).id_detalle_plan,monto:'5.00',metodo_pago:'Efectivo',clave_pago:'00000000-0000-4000-8000-000000000061'});assert.equal(racePay.status,201,JSON.stringify(racePay.data));
-   const raceTx=await mysql.createConnection({host:process.env.DB_HOST,port:Number(process.env.DB_PORT),user:process.env.DB_USER,password:process.env.DB_PASSWORD,database:name});
+   const raceTx=await connect(testDb.url);
    try{
     await raceTx.beginTransaction();await raceTx.execute('INSERT INTO comprobantes(id_movimiento,tipo_comprobante,serie,correlativo) VALUES (?,?,?,?)',[racePay.data.id_movimiento,'Boleta','B099',1]);
     const voiding=admin('/api/caja/pacientes/'+other.data.id+'/pagos/'+racePay.data.id_movimiento+'/anular','POST',{motivo:'Carrera con comprobante'});
@@ -288,5 +286,5 @@ assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.i
   assert.equal((await admin('/api/auth/logout','POST')).status,200);assert.equal((await admin('/api/dashboard')).status,401);
   const [events]:any=await db.query("SELECT accion,COUNT(*) n FROM dentino_audit WHERE accion IN ('login','logout','login_fallido','acceso_denegado') GROUP BY accion");const counts:any=Object.fromEntries(events.map((e:any)=>[e.accion,Number(e.n)]));assert.ok(counts.login>=3&&counts.logout>=1&&counts.login_fallido>=1&&counts.acceso_denegado>=1,JSON.stringify(counts));
   const [failed]:any=await db.query("SELECT detalle FROM dentino_audit WHERE accion='login_fallido' LIMIT 1");assert.ok(String(failed[0].detalle).startsWith('correo#')&&!String(failed[0].detalle).includes('validation.local'));
- }finally{server?.kill();await new Promise(r=>setTimeout(r,300));await db.query('DROP DATABASE IF EXISTS `'+name+'`');await db.end();}
+ }finally{server?.kill();await new Promise(r=>setTimeout(r,300));await testDb.drop();}
 });

@@ -159,7 +159,7 @@ function conciliar(filas:FilaVenta[],subtotalesExcel:Map<string,Record<string,nu
 async function findPatient(name:string,db:DB){
  if(!name)return null;
  const [first,...rest]=name.split(' ');
- const found=await rows("SELECT id_paciente,CONCAT(nombre,' ',apellido) nombre FROM pacientes WHERE TRIM(CONCAT(nombre,' ',apellido))=? OR (nombre=? AND apellido=?) OR (?='' AND nombre=? AND TRIM(apellido) IN ('','-','.')) ORDER BY archivado,id_paciente LIMIT 2",[name,first,rest.join(' '),rest.join(' '),first],db);
+ const found=await rows("SELECT id_paciente,CONCAT(nombre,' ',apellido) nombre FROM pacientes WHERE lower(TRIM(CONCAT(nombre,' ',apellido)))=lower(?) OR (lower(nombre)=lower(?) AND lower(apellido)=lower(?)) OR (?='' AND lower(nombre)=lower(?) AND TRIM(apellido) IN ('','-','.')) ORDER BY archivado,id_paciente LIMIT 2",[name,first,rest.join(' '),rest.join(' '),first],db);
  return found[0]?{id_paciente:found[0].id_paciente as number,nombre:String(found[0].nombre).trim(),ambiguo:found.length>1}:null;
 }
 
@@ -222,7 +222,8 @@ export async function importarVentas(buffer:Buffer,ajustes:Ajustes,actor:{id_usu
   const nuevas=preview.filas.filter(f=>f.estado==='nueva');
   if(!nuevas.length)return {importadas:0,pacientes_creados:0,cajas:0,omitidas:preview.filas.length,resumen:preview.resumen};
   const cajas=new Map<string,number>(),patients=new Map<string,number|null>();let created=0;
-  let nextDni=Number((await rows("SELECT COALESCE(MAX(CAST(SUBSTRING(dni,9) AS UNSIGNED)),0) n FROM pacientes WHERE dni LIKE 'SIN-DNI-%' FOR UPDATE",[],db))[0].n)+1;
+  await rows("SELECT pg_advisory_xact_lock(hashtext('dentino_sin_dni'))",[],db);// evita números SIN-DNI repetidos entre importaciones simultáneas
+  let nextDni=Number((await rows("SELECT COALESCE(MAX(CAST(SUBSTRING(dni,9) AS UNSIGNED)),0) n FROM pacientes WHERE dni LIKE 'SIN-DNI-%'",[],db))[0].n)+1;
   for(const f of nuevas){
    const day=f.fecha!;
    if(!cajas.has(day)){

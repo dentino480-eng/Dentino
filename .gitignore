@@ -12,3 +12,9 @@ work/
 # Salidas generadas (video de presentación y grafo de graphify)
 brag-output/
 graphify-out/
+
+# Vercel CLI (enlace local al proyecto)
+.vercel
+
+.vercel
+.env*

@@ -7,15 +7,6 @@ import {fail,audit} from './resources.js';
 export const SERVICE_SLOTS=6;
 const pageKeys=['hero_titulo',...Array.from({length:SERVICE_SLOTS},(_,i)=>`servicio_${i+1}_titulo`)];
 
-// Columna «mostrar_en_web» en categorías de tratamientos (aditiva; no modifica registros).
-export async function migratePublicSite(){
- const version='20261119_pagina_publica';
- if((await rows('SELECT 1 FROM dentino_migrations WHERE version=?',[version])).length)return;
- if(!(await rows('SELECT 1 FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME="categorias_tratamientos" AND COLUMN_NAME="mostrar_en_web"')).length)
-  await exec('ALTER TABLE categorias_tratamientos ADD COLUMN mostrar_en_web TINYINT(1) NOT NULL DEFAULT 0');
- await exec('INSERT INTO dentino_migrations(version) VALUES (?)',[version]);
-}
-
 /** Nombre de catálogo → nombre para pacientes: «PULPECTOMÍA (niños, con sedación)» → «Pulpectomía». */
 export function publicName(name:string){
  const base=name.replace(/\s*\((niños|ninos)[^)]*\)\s*$/i,'').replace(/\s+/g,' ').trim();
@@ -64,7 +55,7 @@ publicSiteRouter.put('/',async(req,res)=>{
   return {clave:item.clave as string,titulo,contenido};
  });
  await transaction(async db=>{
-  for(const s of clean){const orden=pageKeys.indexOf(s.clave);await exec('INSERT INTO secciones_pagina(seccion_key,titulo,contenido,orden,activo) VALUES (?,?,?,?,1) ON DUPLICATE KEY UPDATE titulo=VALUES(titulo),contenido=VALUES(contenido),activo=1',[s.clave,s.titulo,s.contenido,orden],db);}
+  for(const s of clean){const orden=pageKeys.indexOf(s.clave);await exec('INSERT INTO secciones_pagina(seccion_key,titulo,contenido,orden,activo) VALUES (?,?,?,?,1) ON CONFLICT (seccion_key) DO UPDATE SET titulo=EXCLUDED.titulo,contenido=EXCLUDED.contenido,activo=1',[s.clave,s.titulo,s.contenido,orden],db);}
   await audit(req,'pagina_publica',0,'editar',db);
  });
  res.json({ok:true});

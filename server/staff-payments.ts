@@ -7,7 +7,8 @@ import {calcularResumenCaja,validDate} from './cash-summary.js';
 import {emitirComprobante} from './receipts.js';
 import {loadSettings} from './settings.js';
 import {isPaymentMethod} from '../shared/payment-methods.js';
-import {STAFF_CATEGORY,STAFF_RECEIPT} from './staff-payments-migration.js';
+export const STAFF_CATEGORY='Pago al personal';
+export const STAFF_RECEIPT={tipo:'Recibo de pago',serie:'PER'} as const;
 // Pagos al personal: cada pago es un egreso de la caja abierta con su recibo numerado (serie PER).
 // La anulación no borra nada: marca el pago y su egreso como anulados; el recibo conserva su número.
 
@@ -46,7 +47,7 @@ export async function registrarPagoPersonal(input:NuevoPagoPersonal,actor:Actor)
   // Mismo orden de bloqueo que los cobros (automaticCash): serializa los movimientos de caja.
   await rows("SELECT id_usuario FROM usuarios WHERE rol='Administrador' ORDER BY id_usuario LIMIT 1 FOR UPDATE",[],db);
   await closeExpiredCashes(db,false);
-  const previous=(await rows('SELECT m.id_movimiento,p.id_pago_personal,p.id_empleado,p.concepto,p.monto,p.metodo_pago FROM caja_movimientos m LEFT JOIN pagos_personal p ON p.id_movimiento=m.id_movimiento WHERE m.clave_pago=? FOR UPDATE',[data.clave],db))[0];
+  const previous=(await rows('SELECT m.id_movimiento,p.id_pago_personal,p.id_empleado,p.concepto,p.monto,p.metodo_pago FROM caja_movimientos m LEFT JOIN pagos_personal p ON p.id_movimiento=m.id_movimiento WHERE m.clave_pago=? FOR UPDATE OF m',[data.clave],db))[0];
   if(previous){
    if(!previous.id_pago_personal||previous.id_empleado!==data.id_empleado||previous.concepto!==data.concepto||cents(previous.monto)!==data.cents||previous.metodo_pago!==data.metodo_pago)fail(409,'La operación ya se utilizó para un pago diferente');
    return {id_pago_personal:previous.id_pago_personal as number,repetido:true};

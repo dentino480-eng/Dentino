@@ -14,8 +14,8 @@ export const fail=(status:number,message:string):never=>{throw new HttpError(sta
 export const positiveId=(v:unknown)=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<1)fail(400,'Identificador inválido');return n;};
 export const schemas=new Map<string,Field[]>();
 export async function loadSchemas(){
- const cols=await rows('SELECT TABLE_NAME,COLUMN_NAME,DATA_TYPE,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,EXTRA,CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE()');
- const fks=await rows('SELECT TABLE_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.key_column_usage WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL');
+ const cols=await rows('SELECT `TABLE_NAME`,`COLUMN_NAME`,`DATA_TYPE`,`COLUMN_TYPE`,`IS_NULLABLE`,`COLUMN_DEFAULT`,`EXTRA`,`CHARACTER_MAXIMUM_LENGTH` FROM dentino_columns ORDER BY `TABLE_NAME`,`ORDINAL_POSITION`');
+ const fks=await rows('SELECT `TABLE_NAME`,`COLUMN_NAME`,`REFERENCED_TABLE_NAME`,`REFERENCED_COLUMN_NAME` FROM dentino_fks');
  for(const mod of modules){schemas.set(mod.key,cols.filter(c=>c.TABLE_NAME===mod.table).map(c=>{
   const fk=fks.find(f=>f.TABLE_NAME===mod.table&&f.COLUMN_NAME===c.COLUMN_NAME);const ref=modules.find(m=>m.table===fk?.REFERENCED_TABLE_NAME);
   let options=enumValues[c.COLUMN_NAME];if(c.COLUMN_NAME==='estado')options=mod.key==='citas'?['Pendiente','Confirmada','Atendida','Cancelada','Reprogramada','No asistió']:['Activo','Inactivo'];
@@ -58,7 +58,7 @@ resourceRouter.get('/:module/meta',async(req,res)=>{const mod=checkModule(req,St
 resourceRouter.get('/:module',async(req,res)=>{
  const mod=checkModule(req,String(req.params.module));const fields=safeFields(mod);const page=Math.max(1,Number(req.query.page)||1),size=Math.min(200,Math.max(1,Number(req.query.size)||20));const params:any[]=[];const where:string[]=[];
  if(mod.key==='pacientes'&&req.query.archivados!=='1')where.push('archivado=0');
- if(req.query.q){const searchable=fields.filter(f=>!f.name.startsWith('id_')&&['text','email','textarea','date','time'].includes(f.type));if(searchable.length){where.push('('+searchable.map(f=>`${quote(f.name)} LIKE ?`).join(' OR ')+')');params.push(...searchable.map(()=>'%'+String(req.query.q).slice(0,150)+'%'));}}
+ if(req.query.q){const searchable=fields.filter(f=>!f.name.startsWith('id_')&&['text','email','textarea','date','time'].includes(f.type));if(searchable.length){where.push('('+searchable.map(f=>`CAST(${quote(f.name)} AS TEXT) LIKE ?`).join(' OR ')+')');params.push(...searchable.map(()=>'%'+String(req.query.q).slice(0,150)+'%'));}}
  for(const field of fields){if(req.query[field.name]!==undefined){if(typeof req.query[field.name]!=='string')fail(400,'Filtro inválido');where.push(`${quote(field.name)}=?`);params.push(req.query[field.name]);}}
  const scope=scopeFor(req,mod.key);if(scope){where.push(scope.sql);params.push(...scope.params);}
  const filter=where.length?' WHERE '+where.join(' AND '):'';
@@ -72,7 +72,7 @@ resourceRouter.post('/:module',async(req,res)=>{const mod=checkModule(req,String
   const apellido=String(req.body.apellido||'').toLowerCase().replace(/[^a-záéíóúñ]/g,'');
   let base=(nombre+'.'+apellido).slice(0,20);
   let correo=base+'@dentino.pe',suffix=1;
-  while((await rows('SELECT 1 FROM usuarios WHERE correo=?',[correo])).length)correo=base+(suffix++)+'@dentino.pe';
+  while((await rows('SELECT 1 FROM usuarios WHERE lower(correo)=lower(?)',[correo])).length)correo=base+(suffix++)+'@dentino.pe';
   credentials={correo,contrasena:randomBytes(12).toString('base64url')};req.body={...req.body,...credentials};
  }
  const data=await clean(mod,req.body,true);if(credentials)data.cambio_clave_pendiente=1;assertAuthor(req,mod.key,data,null);await assertAccess(req,mod.key,data);const id=await transaction(async db=>{

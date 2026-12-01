@@ -1,7 +1,7 @@
 import {describe,test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import mysql from 'mysql2/promise';
+import {createTestDatabase,type TestConnection} from './pg-test-db.js';
 import bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import fs from 'node:fs';
@@ -42,25 +42,20 @@ const excel:[string,string,string,number][]=[
 
 describe('Caja, informe de ventas y pagos al personal (base aislada)',()=>{
  const name='dentino_caja_'+Date.now();
- let root:mysql.Connection,server:ReturnType<typeof spawn>|undefined;
+ let root:TestConnection,dropDb:()=>Promise<void>,server:ReturnType<typeof spawn>|undefined;
  let cash:typeof import('../server/cash-summary.js'),reports:typeof import('../server/excel-reports.js'),staff:typeof import('../server/staff-payments.js'),dbm:typeof import('../server/db.js');
  const admin={id_usuario:1,ip:'127.0.0.1'};
  const q=async(sql:string,params:any[]=[])=>(await root.query(sql,params))[0] as any[];
  let openCash=0;
 
  before(async()=>{
-  root=await mysql.createConnection({host:process.env.DB_HOST,port:Number(process.env.DB_PORT),user:process.env.DB_USER,password:process.env.DB_PASSWORD});
-  await root.query('CREATE DATABASE `'+name+'` CHARACTER SET utf8mb4');
-  const [tables]:any=await root.query('SHOW FULL TABLES FROM `'+process.env.DB_NAME+'` WHERE Table_type="BASE TABLE"');
-  await root.query('USE `'+name+'`');await root.query('SET FOREIGN_KEY_CHECKS=0');
-  for(const t of tables){const table=Object.values(t)[0] as string;const [create]:any=await root.query('SHOW CREATE TABLE `'+process.env.DB_NAME+'`.`'+table+'`');await root.query(create[0]['Create Table']);}
-  await root.query('SET FOREIGN_KEY_CHECKS=1');
+  const testDb=await createTestDatabase(name);root=testDb.db;dropDb=testDb.drop;
   const hash=(await bcrypt.hash('CajaPrueba_10!',10)).replace('$2b$','$2y$');
   for(const [id,rol,estado,nombre] of [[1,'Administrador','Activo','Ana'],[3,'Recepcionista','Activo','Rita'],[5,'Doctor','Activo','Eva'],[6,'Doctor','Inactivo','Iván']])
    await root.execute('INSERT INTO usuarios(id_usuario,nombre,apellido,dni,direccion,telefono,correo,contrasena,rol,turno,estado) VALUES (?,?,"Prueba",?,"-","999999999",?,?,?,"Mañana",?)',[id,nombre,String(80000000+Number(id)),`u${id}@caja.local`,hash,rol,estado]);
-  process.env.DB_NAME=name;// db.ts crea el pool al importarse: debe apuntar a la base aislada.
+  process.env.DATABASE_URL=testDb.url;// db.ts crea el pool al importarse: debe apuntar a la base aislada.
   dbm=await import('../server/db.js');
-  assert.equal((await dbm.rows('SELECT DATABASE() db'))[0].db,name,'Las pruebas deben usar la base aislada');
+  assert.equal((await dbm.rows('SELECT current_database() db'))[0].db,name,'Las pruebas deben usar la base aislada');
   await (await import('../server/migrate.js')).migrate();
   cash=await import('../server/cash-summary.js');reports=await import('../server/excel-reports.js');staff=await import('../server/staff-payments.js');
   // Fixture del Excel: una caja cerrada por día y un paciente por nombre.
@@ -80,7 +75,7 @@ describe('Caja, informe de ventas y pagos al personal (base aislada)',()=>{
   await root.execute('INSERT INTO caja_movimientos(id_cierre,tipo_movimiento,monto,metodo_pago,descripcion) VALUES (?,"Ingreso",300,"Efectivo","Cobro"),(?,"Ingreso",200,"Yape","Cobro")',[openCash,openCash]);
  });
 
- after(async()=>{server?.kill();await dbm?.pool.end().catch(()=>{});await root.query('DROP DATABASE IF EXISTS `'+name+'`');await root.end();});
+ after(async()=>{server?.kill();await dbm?.pool.end().catch(()=>{});await dropDb?.();});
 
  test('migración 20261119_pagos_personal: tabla, categoría y serie PER registradas',async()=>{
   assert.equal((await q('SELECT COUNT(*) n FROM dentino_migrations WHERE version="20261119_pagos_personal"'))[0].n,1);
