@@ -9,6 +9,20 @@ const serviceIcons=[HeartPulse,Sparkles,ShieldCheck];
 // Ícono según el servicio (por palabras clave del título); si no coincide, se alterna entre los genéricos.
 const iconFor=(text:string,i:number)=>{const t=text.toLowerCase();return /ortodon|bracket/.test(t)?Smile:/niñ|pediatr|infantil/.test(t)?Baby:/endodon|nervio|conducto/.test(t)?Syringe:/blanque|limpieza|profilax/.test(t)?Sparkles:/carilla|diseño|estétic/.test(t)?Gem:/prótesis|protesis|corona|implante/.test(t)?Crown:/cirug|extracc/.test(t)?ShieldCheck:serviceIcons[i%serviceIcons.length];};
 type Treatment={categoria:string;ejemplos:string[]};
+// «Cómo llegar»: Google no reconoce direcciones del tipo «Mz. P Lt. 2», así que buscar el texto lleva a cualquier lado.
+// Se usa el mismo destino que el mapa configurado: la ficha del negocio (…!1s0x…:0x<cid> en un «Insertar un mapa»),
+// lo que se busca en un mapa maps.google.com/maps?q=… (nombre del negocio o coordenadas) o las coordenadas del mapa.
+// Sin mapa, se busca la dirección.
+export function routeUrl(map:string,address:string){
+ const dir=(destination:string)=>'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination);
+ const place=/!1s0x[0-9a-f]+(?::|%3A)0x([0-9a-f]+)/i.exec(map);
+ if(place)return 'https://www.google.com/maps?cid='+BigInt('0x'+place[1]).toString();
+ const q=/[?&]q=([^&]+)/.exec(map);
+ if(q){try{const text=decodeURIComponent(q[1].replace(/\+/g,' ')).trim();if(text)return dir(text);}catch{}}
+ const lng=/!2d(-?\d+(?:\.\d+)?)/.exec(map),lat=/!3d(-?\d+(?:\.\d+)?)/.exec(map);
+ if(lat&&lng)return dir(lat[1]+','+lng[1]);
+ return address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(address):'';
+}
 const gallery=['clinica-1.jpg','clinica-2.jpg','clinica-3.jpg','clinica-4.jpg','clinica-5.jpg','clinica-6.jpg','clinica-7.jpg','clinica-8.jpg'];
 // Cada foto tiene una versión ligera de 640 px en /images/sm/: el navegador elige según el tamaño en pantalla.
 const photo=(img:string)=>({src:'/images/sm/'+img,srcSet:'/images/sm/'+img+' 640w, /images/'+img+' 1200w'});
@@ -26,7 +40,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
  const sections:Row[]=data?.sections||[],promotions:Row[]=data?.promotions||[],treatments:Treatment[]=Array.isArray(data?.treatments)?data!.treatments.filter((t:any)=>t&&typeof t.categoria==='string'):[],c:Record<string,string>=data?.contact||{};
  const get=(key:string,field='titulo')=>sections.find(s=>s.seccion_key===key)?.[field]||'';
  const name=c.razon_social||'Dentino',phone=c.telefono||get('contacto_telefono'),address=c.direccion||get('contacto_direccion'),email=c.correo||get('contacto_email'),hours=c.horario||get('contacto_horario'),whatsapp=c.whatsapp||'';
- const tel=phone?'tel:'+phone.replace(/[^\d+]/g,''):'',wa=whatsapp?'https://wa.me/'+whatsapp:'',route=address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(address):'';
+ const tel=phone?'tel:'+phone.replace(/[^\d+]/g,''):'',wa=whatsapp?'https://wa.me/'+whatsapp:'',route=routeUrl(String(data?.map||''),address);
  const services=[1,2,3,4,5,6].filter(n=>get('servicio_'+n+'_titulo'));
  // Opciones de «Servicio de interés»: los servicios destacados (o, si no hay, las categorías de tratamientos destacadas).
  // «Consultar» en un tratamiento agrega esa opción al formulario solo cuando se usa.

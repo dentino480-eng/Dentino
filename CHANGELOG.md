@@ -1,5 +1,9 @@
 # Cambios
 
+## 2026-12-01 — «Cómo llegar» lleva a la clínica
+
+- `client/PublicPage.tsx`: «Cómo llegar» (dirección de contacto y barra inferior) ya no busca el texto de la dirección, que Google no reconoce cuando es del tipo «Mz. P Lt. 2». Usa el mismo destino que el mapa configurado: la ficha del negocio si el mapa es el «Insertar un mapa» de la ficha, lo que busca un mapa `maps.google.com/maps?q=…` (nombre del negocio o coordenadas) o las coordenadas del mapa. Sin mapa, se sigue buscando la dirección.
+
 ## 2026-11-17 — Instalar Dentino en el teléfono (PWA)
 
 - **Login:** botón «Descargar en el teléfono». Si el navegador lo permite (Chrome o Edge en Android y escritorio), abre su diálogo de instalación; si no (iPhone o Safari), muestra los pasos («Compartir → Agregar a pantalla de inicio» o «menú → Instalar aplicación»). No aparece si ya se abrió como app instalada.
