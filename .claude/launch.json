@@ -24,6 +24,17 @@
         "server/index.ts"
       ],
       "port": 3001
+    },
+    {
+      "name": "api-supabase",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.env.supabase",
+        "--import",
+        "tsx",
+        "server/index.ts"
+      ],
+      "port": 3001
     }
   ]
 }

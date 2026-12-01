@@ -41,6 +41,9 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
  const get=(key:string,field='titulo')=>sections.find(s=>s.seccion_key===key)?.[field]||'';
  const name=c.razon_social||'Dentino',phone=c.telefono||get('contacto_telefono'),address=c.direccion||get('contacto_direccion'),email=c.correo||get('contacto_email'),hours=c.horario||get('contacto_horario'),whatsapp=c.whatsapp||'';
  const tel=phone?'tel:'+phone.replace(/[^\d+]/g,''):'',wa=whatsapp?'https://wa.me/'+whatsapp:'',route=routeUrl(String(data?.map||''),address);
+ // En computadora un enlace tel: solo abre el diálogo «Elegir una aplicación» de Windows: el número se muestra como texto
+ // y solo se puede tocar para llamar en pantallas táctiles (teléfonos y tabletas).
+ const callHref=tel&&typeof window!=='undefined'&&window.matchMedia('(pointer: coarse)').matches?tel:'';
  const services=[1,2,3,4,5,6].filter(n=>get('servicio_'+n+'_titulo'));
  // Opciones de «Servicio de interés»: los servicios destacados (o, si no hay, las categorías de tratamientos destacadas).
  // «Consultar» en un tratamiento agrega esa opción al formulario solo cuando se usa.
@@ -89,7 +92,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
      {(hours||address||phone)&&<div className="pub-facts">
       {hours&&<Fact icon={<Clock size={16}/>} label="Horario">{hours}</Fact>}
       {address&&<Fact icon={<MapPin size={16}/>} label="Dirección" href={route} external>{address}</Fact>}
-      {phone&&<Fact icon={<Phone size={16}/>} label="Teléfono" href={tel}>{phone}</Fact>}
+      {phone&&<Fact icon={<Phone size={16}/>} label="Teléfono" href={callHref}>{phone}</Fact>}
      </div>}
     </div>
     <div className="pub-room">
@@ -146,7 +149,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
     {(hasMap||hasInfo)&&<aside className="pub-where" aria-label="Datos de contacto">
      {hours&&<Fact icon={<Clock size={16}/>} label="Horario de atención">{hours}</Fact>}
      {address&&<Fact icon={<MapPin size={16}/>} label="Dirección" href={route} external>{address}<small>Cómo llegar</small></Fact>}
-     {phone&&<Fact icon={<Phone size={16}/>} label="Teléfono" href={tel}>{phone}</Fact>}
+     {phone&&<Fact icon={<Phone size={16}/>} label="Teléfono" href={callHref}>{phone}</Fact>}
      {wa&&<Fact icon={<MessageCircle size={16}/>} label="WhatsApp" href={wa} external>Escríbenos por WhatsApp</Fact>}
      {email&&<Fact icon={<Mail size={16}/>} label="Correo" href={'mailto:'+email}>{email}</Fact>}
      {data?.map&&<iframe title="Ubicación de la clínica" src={data.map} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen/>}
@@ -157,10 +160,10 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
   <footer className="pub-footer">
    <div className="pub-wrap pub-footer-in">
     <div className="pub-footer-brand"><BrandMark size={32}/><span><b>{name}</b>{c.ruc?'RUC '+c.ruc:'Centro odontológico'}{address?<><br/>{address}</>:null}</span></div>
-    <nav aria-label="Enlaces del pie">{services.length>0&&<a href="#servicios" onClick={jump('servicios')}>Servicios</a>}<a href="#contacto" onClick={jump('contacto')}>Pedir cita</a>{tel&&<a href={tel}>{phone}</a>}{email&&<a href={'mailto:'+email}>{email}</a>}<button type="button" className="pub-link" onClick={onLogin}>Acceso al equipo</button></nav>
+    <nav aria-label="Enlaces del pie">{services.length>0&&<a href="#servicios" onClick={jump('servicios')}>Servicios</a>}<a href="#contacto" onClick={jump('contacto')}>Pedir cita</a>{tel&&(callHref?<a href={callHref}>{phone}</a>:<span>{phone}</span>)}{email&&<a href={'mailto:'+email}>{email}</a>}<button type="button" className="pub-link" onClick={onLogin}>Acceso al equipo</button></nav>
     <small>© {new Date().getFullYear()} {name}</small>
    </div>
   </footer>
-  <div className="pub-actions" role="group" aria-label="Acciones rápidas">{tel&&<a href={tel}><Phone size={20} aria-hidden="true"/><span>Llamar</span></a>}{wa&&<a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={20} aria-hidden="true"/><span>WhatsApp</span></a>}{route&&<a href={route} target="_blank" rel="noopener noreferrer"><MapPin size={20} aria-hidden="true"/><span>Cómo llegar</span></a>}<a href="#contacto" onClick={jump('contacto')}><CalendarCheck size={20} aria-hidden="true"/><span>Pedir cita</span></a></div>
+  <div className="pub-actions" role="group" aria-label="Acciones rápidas">{callHref&&<a href={callHref}><Phone size={20} aria-hidden="true"/><span>Llamar</span></a>}{wa&&<a href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={20} aria-hidden="true"/><span>WhatsApp</span></a>}{route&&<a href={route} target="_blank" rel="noopener noreferrer"><MapPin size={20} aria-hidden="true"/><span>Cómo llegar</span></a>}<a href="#contacto" onClick={jump('contacto')}><CalendarCheck size={20} aria-hidden="true"/><span>Pedir cita</span></a></div>
  </div>;
 }

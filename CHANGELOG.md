@@ -1,5 +1,10 @@
 # Cambios
 
+## 2026-12-01 — Solicitud de cita por WhatsApp
+
+- `client/PublicContact.tsx`: con WhatsApp configurado, el formulario «Contacto y ubicación» abre WhatsApp con la solicitud ya escrita (nombre, servicio, turno, mensaje y, si los pone, teléfono y correo); el paciente solo pulsa Enviar. El botón pasa a «Enviar por WhatsApp» y el teléfono o correo son opcionales. Si los indica, la solicitud también se guarda en «Solicitudes de contacto». Sin WhatsApp configurado, el formulario funciona como antes.
+- `client/PublicPage.tsx`: el teléfono solo es enlace de llamada (`tel:`) en pantallas táctiles. En computadora se muestra como texto, porque el enlace abría el diálogo «Elegir una aplicación» de Windows; el botón «Llamar» de la barra inferior aparece solo en teléfonos y tabletas.
+
 ## 2026-12-01 — «Cómo llegar» lleva a la clínica
 
 - `client/PublicPage.tsx`: «Cómo llegar» (dirección de contacto y barra inferior) ya no busca el texto de la dirección, que Google no reconoce cuando es del tipo «Mz. P Lt. 2». Usa el mismo destino que el mapa configurado: la ficha del negocio si el mapa es el «Insertar un mapa» de la ficha, lo que busca un mapa `maps.google.com/maps?q=…` (nombre del negocio o coordenadas) o las coordenadas del mapa. Sin mapa, se sigue buscando la dirección.
