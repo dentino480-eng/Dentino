@@ -1,6 +1,6 @@
 import {useEffect,useState,useRef,type FormEvent} from 'react';
 import {ClipboardList,X,AlertCircle} from 'lucide-react';
-import {api} from './api';
+import {api,setAdminPinAsker} from './api';
 import {Tile,TileGrid} from './Tiles';
 import {label,type Row} from '../shared/modules';
 export type User={id_usuario?:number;cambio_clave_pendiente?:number;nombre:string;apellido:string;rol:string;correo:string};
@@ -28,4 +28,21 @@ export function SignDialog({path,onClose,onSigned}:{path:string;onClose:()=>void
  const [pin,setPin]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  async function submit(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');try{await api(path,'POST',{pin});onSigned();}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
  return <Modal title="Firmar registro" onClose={onClose}><form onSubmit={submit}><p>Al firmar, el registro queda protegido: no podrá modificarse ni eliminarse. Ingresa tu PIN personal de firma.</p><Notice error={error}/><label>PIN de firma<input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={e=>setPin(e.target.value)} minLength={4} maxLength={8} required/></label><div className="form-footer"><button type="button" className="button" onClick={onClose}>Cancelar</button><button className="button primary" disabled={busy}>{busy?'Firmando…':'Firmar'}</button></div></form><p><small><a href="#pin" onClick={onClose}>¿Aún no tienes PIN? Configúralo en «Mi PIN de firma».</a></small></p></Modal>;
+}
+/**
+ * Diálogo «Autorización del administrador». Se monta una vez en la app y atiende las peticiones de api.ts
+ * cuando el servidor pide el PIN de un administrador (respuesta 428). El administrador escribe su PIN de firma.
+ */
+export function AdminPinDialog(){
+ const [ask,setAsk]=useState<{reason:string;error?:string;resolve:(pin:string|null)=>void}|null>(null),[pin,setPin]=useState('');
+ useEffect(()=>{setAdminPinAsker((reason,error)=>new Promise(resolve=>{setPin('');setAsk({reason,error,resolve});}));return()=>setAdminPinAsker(null);},[]);
+ if(!ask)return null;
+ const finish=(value:string|null)=>{ask.resolve(value);setAsk(null);setPin('');};
+ const submit=(e:FormEvent)=>{e.preventDefault();if(/^\d{4,8}$/.test(pin))finish(pin);};
+ return <Modal title="Autorización del administrador" onClose={()=>finish(null)}><form onSubmit={submit} className="admin-pin">
+  <p>{ask.reason.replace(/^Este paso necesita la autorización de un administrador: /,'Para ')+'. '}Pide a un administrador que escriba su PIN de firma.</p>
+  {ask.error&&<div className="notice" role="alert"><AlertCircle size={18}/>{ask.error}</div>}
+  <label>PIN del administrador<input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,8))} minLength={4} maxLength={8} required/></label>
+  <div className="form-footer"><button type="button" className="button" onClick={()=>finish(null)}>Cancelar</button><button className="button primary" disabled={!/^\d{4,8}$/.test(pin)}>Autorizar</button></div>
+ </form></Modal>;
 }

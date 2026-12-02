@@ -3,7 +3,7 @@ import {rows,exec,transaction,pool,type DB} from './db.js';
 import {fail,audit} from './resources.js';
 import {enqueueMail} from './mailer.js';
 // Datos de la clínica (comprobantes y página pública) y solicitudes de contacto del formulario público.
-export const settingKeys=['razon_social','ruc','direccion','telefono','correo','whatsapp','horario','mapa_url'] as const;
+export const settingKeys=['razon_social','ruc','direccion','telefono','correo','whatsapp','horario','mapa_url','limite_egreso'] as const;
 const rules:Record<string,{max:number;test?:RegExp;message?:string}>={
  razon_social:{max:150},
  ruc:{max:11,test:/^\d{11}$/,message:'El RUC debe tener 11 dígitos'},
@@ -12,6 +12,7 @@ const rules:Record<string,{max:number;test?:RegExp;message?:string}>={
  correo:{max:100,test:/^[^\s@]+@[^\s@]+\.[^\s@]+$/,message:'Correo electrónico inválido'},
  whatsapp:{max:15,test:/^\d{8,15}$/,message:'WhatsApp: solo dígitos con código de país, por ejemplo 51987654321'},
  horario:{max:200},
+ limite_egreso:{max:9,test:/^\d{1,6}(\.\d{1,2})?$/,message:'Límite de egreso: un monto en soles, por ejemplo 100 o 150.50'},
  mapa_url:{max:800,test:/^https:\/\/(www\.google\.com\/maps\/embed|maps\.google\.com\/maps)[A-Za-z0-9%&=._~:/?#@!$'()*+,;-]*$/,message:'Pega solo la URL del mapa (https://www.google.com/maps/embed?...), no el código HTML'}
 };
 export async function loadSettings(db:DB=pool){
@@ -19,6 +20,8 @@ export async function loadSettings(db:DB=pool){
  for(const row of await rows('SELECT clave,valor FROM configuracion_clinica',[],db))if(row.clave in data)data[row.clave]=row.valor||'';
  return data;
 }
+/** Egresos de caja hasta este monto (S/) no piden PIN del administrador. Vacío: S/ 100. */
+export async function egresoLimit(db:DB=pool){const raw=String((await rows("SELECT valor FROM configuracion_clinica WHERE clave='limite_egreso'",[],db))[0]?.valor??'').trim();const value=Number(raw);return raw!==''&&Number.isFinite(value)&&value>=0?value:100;}
 export const settingsRouter=Router();
 settingsRouter.use((req,_res,next)=>{if(req.session.user!.rol!=='Administrador')fail(403,'Necesitas el rol Administrador');next();});
 settingsRouter.get('/',async(_req,res)=>{res.json(await loadSettings());});

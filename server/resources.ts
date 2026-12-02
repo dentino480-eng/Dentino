@@ -9,6 +9,7 @@ import {signableModules,attachSignatures,assertUnsigned,assertParentUnsigned} fr
 import {syncLatestVersion} from './odontogram.js';
 import {passwordStamp} from './session.js';
 import {nextCorrelativo} from './receipts.js';
+import {requireAdminApproval} from './admin-approval.js';
 export class HttpError extends Error{constructor(public status:number,message:string){super(message);}}
 export const fail=(status:number,message:string):never=>{throw new HttpError(status,message);};
 export const positiveId=(v:unknown)=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<1)fail(400,'Identificador inválido');return n;};
@@ -118,6 +119,6 @@ resourceRouter.delete('/usuarios/:id/definitivo',async(req,res)=>{
  });
  res.json({ok:true});
 });
-resourceRouter.delete('/:module/:id',async(req,res)=>{const mod=checkModule(req,String(req.params.module));if(!mod.remove)fail(405,'Este módulo conserva sus registros');const id=positiveId(req.params.id);if(mod.key==='usuarios'&&id===req.session.user!.id_usuario)fail(400,'No puedes desactivar tu propia cuenta');await transaction(async db=>{const old=(await rows(`SELECT * FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=? FOR UPDATE`,[id],db))[0]||fail(404,'Registro no encontrado');await assertAccess(req,mod.key,old,db);await assertUnsigned(mod.key,id,db);await assertParentUnsigned(mod.key,old,db);if(mod.key==='comprobantes'&&(await rows('SELECT 1 FROM pagos_personal WHERE id_movimiento=? LIMIT 1',[old.id_movimiento],db)).length)fail(409,'El recibo de un pago al personal no se elimina: conserva su número. Anula el pago si corresponde.');
+resourceRouter.delete('/:module/:id',async(req,res)=>{const mod=checkModule(req,String(req.params.module));if(!mod.remove)fail(405,'Este módulo conserva sus registros');const id=positiveId(req.params.id);if(mod.key==='usuarios'&&id===req.session.user!.id_usuario)fail(400,'No puedes desactivar tu propia cuenta');if(mod.key==='pacientes')await requireAdminApproval(req,'archivar_paciente','archivar al paciente #'+id);await transaction(async db=>{const old=(await rows(`SELECT * FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=? FOR UPDATE`,[id],db))[0]||fail(404,'Registro no encontrado');await assertAccess(req,mod.key,old,db);await assertUnsigned(mod.key,id,db);await assertParentUnsigned(mod.key,old,db);if(mod.key==='comprobantes'&&(await rows('SELECT 1 FROM pagos_personal WHERE id_movimiento=? LIMIT 1',[old.id_movimiento],db)).length)fail(409,'El recibo de un pago al personal no se elimina: conserva su número. Anula el pago si corresponde.');
  if(mod.remove==='delete')await exec(`DELETE FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=?`,[id],db);else await update(mod,id,mod.remove==='archive'?{archivado:1}:{estado:mod.remove==='cancel'?'Cancelada':'Inactivo'},db);
  if(mod.key==='detalles')await recalculatePlan(old.id_plan,db);await audit(req,mod.key,id,'retirar',db);});res.json({ok:true});});

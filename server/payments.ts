@@ -1,3 +1,4 @@
+import {requireAdminApproval} from './admin-approval.js';
 import {Router} from 'express';
 import {serviceBalances} from './service-balances.js';
 import {automaticCash} from './automatic-cash.js';
@@ -48,6 +49,7 @@ paymentsRouter.post('/:id/pagos/:movement/anular',async(req,res)=>{
  const patient=positiveId(req.params.id),movementId=positiveId(req.params.movement);
  const reason=typeof req.body?.motivo==='string'?req.body.motivo.trim():'';
  if(reason.length<5||reason.length>500)fail(400,'Indica el motivo de la anulación (entre 5 y 500 caracteres)');
+ await requireAdminApproval(req,'anular_pago','anular el pago #'+movementId);
  const result=await transaction(async db=>{
   const found=(await rows('SELECT id_plan FROM caja_movimientos WHERE id_movimiento=?',[movementId],db))[0]||fail(404,'Pago no encontrado');
   if(!found.id_plan)fail(409,'Solo se pueden anular pagos vinculados a un plan');

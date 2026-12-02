@@ -1,3 +1,5 @@
+import {requireAdminApproval} from './admin-approval.js';
+import {egresoLimit} from './settings.js';
 import {Router} from 'express';
 import {rows,exec,transaction} from './db.js';
 import {fail,positiveId,audit} from './resources.js';
@@ -8,8 +10,8 @@ import {isPaymentMethod} from '../shared/payment-methods.js';
 import {staffPaymentsRouter} from './staff-payments.js';
 export const financeRouter=Router();
 // Administrador: toda la caja. Recepcionista: caja del día, movimientos manuales, estado de cuenta y pagos de pacientes
-// (sin anular pagos ni ver el historial o el detalle de cajas anteriores).
-const cashierPath=(req:import('express').Request)=>(req.method==='GET'&&req.path==='/')||(req.method==='POST'&&req.path==='/movimiento')||/^\/pacientes\/\d+\/(cuenta|pagos)\/?$/.test(req.path);
+// (anular pagos, dar descuentos y egresos sobre el límite piden el PIN de un administrador; no ve el historial ni el detalle de cajas anteriores).
+const cashierPath=(req:import('express').Request)=>(req.method==='GET'&&req.path==='/')||(req.method==='POST'&&req.path==='/movimiento')||/^\/pacientes\/\d+\/(cuenta|pagos)\/?$/.test(req.path)||(req.method==='POST'&&/^\/pacientes\/\d+\/pagos\/\d+\/anular\/?$/.test(req.path));
 financeRouter.use((req,_res,next)=>{const rol=req.session.user!.rol;if(rol!=='Administrador'&&!(rol==='Recepcionista'&&cashierPath(req)))fail(403,'Tu rol no tiene acceso a esta operación de caja');next();});
 financeRouter.use('/pacientes',paymentsRouter);
 financeRouter.use('/personal',staffPaymentsRouter);
@@ -27,6 +29,9 @@ financeRouter.get('/:id/detalle',async(req,res)=>{
 financeRouter.get('/',async(req,res)=>{const active=await transaction(db=>automaticCash(req.session.user!.id_usuario,db));const resumen=active?await calcularResumenCaja({id_cierre:active.id_cierre}):null;res.json({active,movements:active?await rows('SELECT m.*,CONCAT(p.nombre," ",p.apellido) paciente FROM caja_movimientos m LEFT JOIN pacientes p ON p.id_paciente=m.id_paciente WHERE m.id_cierre=? ORDER BY m.id_movimiento DESC',[active.id_cierre]):[],balance:resumen?resumen.saldo:0,resumen:resumen?{...resumen,movimientos:undefined}:null,history:req.session.user!.rol==='Administrador'?await rows('SELECT * FROM caja_cierres ORDER BY id_cierre DESC LIMIT 20'):[]});});
 // Movimiento manual (sin paciente). La clave de operación evita registrarlo dos veces por un doble clic o un reintento, como en los pagos.
 financeRouter.post('/movimiento',async(req,res)=>{const {tipo_movimiento,metodo_pago,descripcion,descuento_tipo,clave_pago}=req.body;const subtotal=money(req.body.subtotal);if(subtotal<=0||!['Ingreso','Egreso'].includes(tipo_movimiento)||!isPaymentMethod(metodo_pago)||typeof descripcion!=='string'||descripcion.length>5000)fail(400,'Completa correctamente el movimiento');if(typeof clave_pago!=='string'||!/^[0-9a-f-]{36}$/i.test(clave_pago))fail(400,'Identificador de operación inválido. Recarga la página.');const value=money(req.body.descuento_valor||0);const discount=money(descuento_tipo==='porcentaje'?subtotal*Math.min(value,100)/100:descuento_tipo==='fijo'?Math.min(value,subtotal):0);const net=money(subtotal-discount);if(net<=0)fail(400,'El importe neto debe ser mayor que cero');const category=req.body.id_categoria_mov?positiveId(req.body.id_categoria_mov):null;
+ // Recepción necesita el PIN de un administrador para dar un descuento o registrar un egreso por encima del límite.
+ const limit=await egresoLimit();const reasons=[discount>0?`descuento de S/ ${discount.toFixed(2)}`:'',tipo_movimiento==='Egreso'&&net>limit?`egreso de S/ ${net.toFixed(2)} (límite S/ ${limit.toFixed(2)})`:''].filter(Boolean);
+ if(reasons.length)await requireAdminApproval(req,'caja_movimiento',reasons.join(' y '));
  const repeated=await transaction(async db=>{const caja=await automaticCash(req.session.user!.id_usuario,db);
   // automaticCash serializa los movimientos; la lectura con bloqueo ve un envío idéntico ya confirmado.
   const previous=(await rows('SELECT tipo_movimiento,id_categoria_mov,monto,descuento,metodo_pago,descripcion,id_plan FROM caja_movimientos WHERE clave_pago=? FOR UPDATE',[clave_pago],db))[0];

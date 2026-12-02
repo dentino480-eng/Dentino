@@ -1,5 +1,12 @@
 # Cambios
 
+## 2026-12-02 — Autorización con PIN del administrador y ajustes en celular
+
+- `server/admin-approval.ts`: recepción (y cualquier rol que no sea Administrador) necesita el PIN de firma de un administrador para anular un pago de paciente, dar un descuento en un movimiento de caja, registrar un egreso por encima del límite y archivar un paciente. Sin PIN el servidor responde 428; cada autorización y cada intento fallido quedan en Auditoría. Tras 5 intentos fallidos en 15 minutos se bloquea.
+- `client/api.ts` y `AdminPinDialog` (`client/ui.tsx`): al recibir el 428 se abre «Autorización del administrador», el administrador escribe su PIN y la operación se repite sola.
+- Configuración de la clínica: nuevo «Límite de egreso sin autorización (S/)», 100 por defecto. No se publica en la página pública.
+- Celular: lista de pacientes con historia, DNI, teléfono para llamar y edad; menú con ícono arriba y texto debajo para que no se salga; los botones bajan de línea en vez de desbordarse.
+
 ## 2026-12-02 — COP y horario del personal
 
 - Usuarios tiene cuatro campos nuevos: «N.º de colegiatura (COP)», «Días de atención» (botones Lun a Dom), «Hora de entrada» y «Hora de salida». Están en el formulario y en la ficha del usuario.
