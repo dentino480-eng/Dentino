@@ -1,5 +1,10 @@
 # Cambios
 
+## 2026-12-01 — Correos de usuario sin tildes
+
+- `server/resources.ts`: el correo que se genera al crear un usuario quita tildes y la ñ («Vásquez» → `vasquez`, «Peña» → `pena`). Antes salían correos como `nombre.vásquez@dentino.pe`, que los navegadores rechazan en el inicio de sesión, y la cuenta quedaba inutilizable.
+- Los campos de correo ya no aceptan tildes ni ñ: se muestra un aviso para escribirlo sin ellas.
+
 ## 2026-12-01 — Solicitud de cita por WhatsApp
 
 - `client/PublicContact.tsx`: con WhatsApp configurado, el formulario «Contacto y ubicación» abre WhatsApp con la solicitud ya escrita (nombre, servicio, turno, mensaje y, si los pone, teléfono y correo); el paciente solo pulsa Enviar. El botón pasa a «Enviar por WhatsApp» y el teléfono o correo son opcionales. Si los indica, la solicitud también se guarda en «Solicitudes de contacto». Sin WhatsApp configurado, el formulario funciona como antes.

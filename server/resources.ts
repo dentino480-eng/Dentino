@@ -36,6 +36,7 @@ export async function clean(mod:Module,body:Record<string,any>,creating:boolean)
    else{if(typeof value!=='string')fail(400,`${field.label} no es válido`);value=value.trim();if(field.max&&value.length>field.max)fail(400,`${field.label} excede ${field.max} caracteres`);}
    if(field.options&&!field.options.includes(value))fail(400,`${field.label} no es válido`);
    if(field.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))fail(400,'Correo electrónico inválido');
+   if(field.type==='email'&&/[^\x20-\x7e]/.test(value))fail(400,'El correo no puede llevar tildes ni ñ (por ejemplo, escribe «vasquez» en vez de «vásquez»)');
    if(field.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))fail(400,`${field.label}: fecha inválida`);
    if(field.type==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))fail(400,'Hora inválida');
    if(/^(telefono|ruc|numero_colegiatura)$/.test(field.name)&&!/^\d+$/.test(value))fail(400,`${field.label} solo admite números`);
@@ -68,9 +69,11 @@ resourceRouter.get('/:module',async(req,res)=>{
 resourceRouter.get('/:module/:id',async(req,res)=>{const mod=checkModule(req,String(req.params.module));const id=positiveId(req.params.id);const data=await rows(`SELECT ${safeFields(mod).map(f=>quote(f.name)).join(',')} FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=?`,[id]);const record=data[0]||fail(404,'Registro no encontrado');await assertAccess(req,mod.key,record);res.json(record);});
 resourceRouter.post('/:module',async(req,res)=>{const mod=checkModule(req,String(req.params.module));if(mod.readonly)fail(405,'Usa el flujo de movimientos de inventario');if(mod.key==='planes'&&(Number(req.body.monto_pagado||0)!==0||req.body.estado_pago&&req.body.estado_pago!=='Pendiente'))fail(400,'Registra los pagos desde Caja');let credentials:{correo:string;contrasena:string}|undefined;
  if(mod.key==='usuarios'){
-  const nombre=String(req.body.nombre||'').toLowerCase().replace(/[^a-záéíóúñ]/g,'');
-  const apellido=String(req.body.apellido||'').toLowerCase().replace(/[^a-záéíóúñ]/g,'');
-  let base=(nombre+'.'+apellido).slice(0,20);
+  // El correo se arma solo con letras sin tilde: «Vásquez» → «vasquez», «Peña» → «pena». Los navegadores
+  // rechazan correos con tildes o ñ en el campo de inicio de sesión, así que la cuenta quedaría inutilizable.
+  const plain=(text:unknown)=>String(text||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+  const nombre=plain(req.body.nombre),apellido=plain(req.body.apellido);
+  let base=([nombre,apellido].filter(Boolean).join('.')||'usuario').slice(0,20).replace(/\.$/,'');
   let correo=base+'@dentino.pe',suffix=1;
   while((await rows('SELECT 1 FROM usuarios WHERE lower(correo)=lower(?)',[correo])).length)correo=base+(suffix++)+'@dentino.pe';
   credentials={correo,contrasena:randomBytes(12).toString('base64url')};req.body={...req.body,...credentials};
