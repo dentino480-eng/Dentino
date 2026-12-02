@@ -1,5 +1,11 @@
 # Cambios
 
+## 2026-12-02 — COP y horario del personal
+
+- Usuarios tiene cuatro campos nuevos: «N.º de colegiatura (COP)», «Días de atención» (botones Lun a Dom), «Hora de entrada» y «Hora de salida». Están en el formulario y en la ficha del usuario.
+- `server/migrate.ts`: migración `20261202_horario_personal` (columnas en `usuarios` y su registro en `dentino_columns`).
+- `server/resources.ts`: los días se validan y se guardan en orden; la hora de salida debe ser posterior a la de entrada; el COP solo admite números.
+
 ## 2026-12-01 — Correos de usuario sin tildes
 
 - `server/resources.ts`: el correo que se genera al crear un usuario quita tildes y la ñ («Vásquez» → `vasquez`, «Peña» → `pena`). Antes salían correos como `nombre.vásquez@dentino.pe`, que los navegadores rechazan en el inicio de sesión, y la cuenta quedaba inutilizable.

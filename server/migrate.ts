@@ -8,7 +8,14 @@ import {pathToFileURL} from 'node:url';
  * que deben aparecer en los formularios, también deben registrarlas en dentino_columns.
  */
 const baseline=['20261010_typescript','20261104_mail_queue','20261119_pagos_personal','20261119_pagina_publica','20261119_numero_historia'];
-const migrations:{version:string;sql:string[]}[]=[];
+const migrations:{version:string;sql:string[]}[]=[
+ // COP y horario de atención del personal: días (lista «Lun,Mar,…») y horas de entrada y salida (HH:MM).
+ {version:'20261202_horario_personal',sql:[
+  'ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS numero_colegiatura varchar(10), ADD COLUMN IF NOT EXISTS dias_atencion varchar(40), ADD COLUMN IF NOT EXISTS hora_entrada varchar(5), ADD COLUMN IF NOT EXISTS hora_salida varchar(5)',
+  "DELETE FROM dentino_columns WHERE \"TABLE_NAME\"='usuarios' AND \"COLUMN_NAME\" IN ('numero_colegiatura','dias_atencion','hora_entrada','hora_salida')",
+  "INSERT INTO dentino_columns VALUES ('usuarios','numero_colegiatura',18,'varchar','varchar(10)','YES',NULL,'',10),('usuarios','dias_atencion',19,'varchar','varchar(40)','YES',NULL,'',40),('usuarios','hora_entrada',20,'varchar','varchar(5)','YES',NULL,'',5),('usuarios','hora_salida',21,'varchar','varchar(5)','YES',NULL,'',5)",
+ ]},
+];
 export async function migrate(){
  const present=await rows("SELECT to_regclass('dentino_migrations') t");
  if(!present[0].t)throw new Error('La base PostgreSQL está vacía. Copia primero la base con: npx tsx scripts/migrar-a-postgres.ts');

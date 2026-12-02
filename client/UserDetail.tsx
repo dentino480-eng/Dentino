@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {ArrowLeft,Mail,Phone,MapPin,ShieldCheck,Clock,Stethoscope,Printer,Pencil,AlertCircle,Trash2} from 'lucide-react';
+import {ArrowLeft,Mail,Phone,MapPin,ShieldCheck,Clock,CalendarDays,Stethoscope,Printer,Pencil,AlertCircle,Trash2} from 'lucide-react';
 import {api} from './api';
 import {ConfirmDialog} from './ui';
 import type {Row} from '../shared/modules';
@@ -62,6 +62,9 @@ export function UserDetail({id}:{id:string}) {
         <dl className="user-detail-facts">
           <div><dt><ShieldCheck size={17}/>Rol</dt><dd>{user.rol}</dd></div>
           <div><dt><Stethoscope size={17}/>Especialidad</dt><dd>{specialty||(user.id_especialidad?'No disponible':'Sin especialidad asignada')}</dd></div>
+          <div><dt><ShieldCheck size={17}/>N.º de colegiatura (COP)</dt><dd>{user.numero_colegiatura||'No registrado'}</dd></div>
+          <div><dt><CalendarDays size={17}/>Días de atención</dt><dd>{user.dias_atencion?String(user.dias_atencion).split(',').join(', '):'Sin días asignados'}</dd></div>
+          <div><dt><Clock size={17}/>Horario</dt><dd>{user.hora_entrada&&user.hora_salida?user.hora_entrada+' a '+user.hora_salida:'Sin horario asignado'}</dd></div>
           <div><dt><Clock size={17}/>Turno</dt><dd>{user.turno||'Sin turno asignado'}</dd></div>
           <div><dt>Estado de la cuenta</dt><dd>{user.estado}</dd></div>
         </dl>

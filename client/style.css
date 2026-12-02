@@ -245,3 +245,5 @@
 
 /* ---- Sistema "Madera clínica": titulares grandes en serif ---- */
 h1,.welcome h2,.login-card h2{font-family:var(--font-display);font-weight:400;letter-spacing:-.01em}
+/* Días de atención del personal (formulario de Usuarios) */
+.day-picker{flex-wrap:wrap;gap:6px;margin-top:7px;display:flex}.day-picker button{border:1px solid var(--c-line);background:var(--c-surface);color:var(--c-text-muted);border-radius:8px;min-width:44px;min-height:40px;padding:0 10px;font-size:12px}.day-picker button.selected{background:var(--c-action);border-color:var(--c-action);color:var(--c-on-action);font-weight:600}

@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {Router,type Request} from 'express';
 import bcrypt from 'bcryptjs';
-import {modules,label,enumValues,cashierCan,type Field,type Module} from '../shared/modules.js';
+import {modules,label,enumValues,cashierCan,diasSemana,type Field,type Module} from '../shared/modules.js';
 import {rows,exec,quote,transaction,type DB} from './db.js';
 import {saveOdontogram,validateAppointment,recalculatePlan,validateServicePayments} from './clinical.js';
 import {assertAccess,assertAuthor,assertCanSchedule,scopeFor,clinicalModules} from './access.js';
@@ -21,7 +21,7 @@ export async function loadSchemas(){
   let options=enumValues[c.COLUMN_NAME];if(c.COLUMN_NAME==='estado')options=mod.key==='citas'?['Pendiente','Confirmada','Atendida','Cancelada','Reprogramada','No asistió']:['Activo','Inactivo'];
   if(c.COLUMN_TYPE.startsWith('enum('))options=[...c.COLUMN_TYPE.matchAll(/'([^']*)'/g)].map((x:RegExpMatchArray)=>x[1]);
   const read=c.COLUMN_NAME===mod.pk||c.COLUMN_NAME==='pin_autorizacion'||c.COLUMN_NAME==='cambio_clave_pendiente'||c.COLUMN_NAME==='archivado'||/^(fecha_registro|fecha_creacion|fecha_subida|fecha_evolucion|fecha_diagnostico|fecha_emision|ultima_actualizacion|updated_at)$/.test(c.COLUMN_NAME)||/auto_increment|DEFAULT_GENERATED/.test(c.EXTRA)||['correlativo','id_promocion_aplicada'].includes(c.COLUMN_NAME)||mod.key==='planes'&&['costo_total','monto_pagado','estado_pago'].includes(c.COLUMN_NAME)||mod.key==='inventario'&&c.COLUMN_NAME==='stock_actual';
-  return {name:c.COLUMN_NAME,label:label(c.COLUMN_NAME),type:c.COLUMN_NAME==='contrasena'||c.COLUMN_NAME==='pin_autorizacion'?'password':c.COLUMN_NAME==='ruta_archivo'?'file':c.DATA_TYPE==='date'||c.COLUMN_NAME==='fecha_nacimiento'||c.COLUMN_NAME==='fecha'?'date':c.DATA_TYPE.includes('time')?'datetime-local':c.COLUMN_TYPE==='tinyint(1)'?'checkbox':/int|decimal|float|double/.test(c.DATA_TYPE)?'number':c.DATA_TYPE.includes('text')?'textarea':c.COLUMN_NAME==='correo'?'email':c.COLUMN_NAME==='hora'?'time':'text',required:c.IS_NULLABLE==='NO'&&c.COLUMN_DEFAULT===null&&!read,default:c.COLUMN_DEFAULT,options,ref:ref?{module:ref.key,pk:ref.pk}:undefined,readonly:read,max:c.CHARACTER_MAXIMUM_LENGTH};
+  return {name:c.COLUMN_NAME,label:label(c.COLUMN_NAME),type:c.COLUMN_NAME==='contrasena'||c.COLUMN_NAME==='pin_autorizacion'?'password':c.COLUMN_NAME==='ruta_archivo'?'file':c.DATA_TYPE==='date'||c.COLUMN_NAME==='fecha_nacimiento'||c.COLUMN_NAME==='fecha'?'date':c.DATA_TYPE.includes('time')?'datetime-local':c.COLUMN_TYPE==='tinyint(1)'?'checkbox':/int|decimal|float|double/.test(c.DATA_TYPE)?'number':c.DATA_TYPE.includes('text')?'textarea':c.COLUMN_NAME==='correo'?'email':(c.COLUMN_NAME==='hora'||/^hora_/.test(c.COLUMN_NAME))?'time':'text',required:c.IS_NULLABLE==='NO'&&c.COLUMN_DEFAULT===null&&!read,default:c.COLUMN_DEFAULT,options,ref:ref?{module:ref.key,pk:ref.pk}:undefined,readonly:read,max:c.CHARACTER_MAXIMUM_LENGTH};
  }));}
 }
 export function checkModule(req:Request,key:string){const mod=modules.find(m=>m.key===key)||fail(404,'Módulo no encontrado');if(mod.admin&&req.session.user?.rol!=='Administrador'&&!cashierCan(mod,req.session.user?.rol,req.method))fail(403,'Necesitas el rol Administrador');if(req.session.user?.rol==='Recepcionista'&&clinicalModules.includes(key))fail(403,'Tu rol no tiene acceso a información clínica');if(req.session.user?.rol==='Doctor externo'&&!['GET','HEAD'].includes(req.method))fail(403,'Tu rol es de solo lectura');return mod;}
@@ -39,6 +39,7 @@ export async function clean(mod:Module,body:Record<string,any>,creating:boolean)
    if(field.type==='email'&&/[^\x20-\x7e]/.test(value))fail(400,'El correo no puede llevar tildes ni ñ (por ejemplo, escribe «vasquez» en vez de «vásquez»)');
    if(field.type==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))fail(400,`${field.label}: fecha inválida`);
    if(field.type==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))fail(400,'Hora inválida');
+   if(field.name==='dias_atencion'){const dias=value.split(',').map((d:string)=>d.trim()).filter(Boolean);if(dias.some((d:string)=>!diasSemana.includes(d)))fail(400,'Días de atención no válidos');value=diasSemana.filter(d=>dias.includes(d)).join(',')||null;}
    if(/^(telefono|ruc|numero_colegiatura)$/.test(field.name)&&!/^\d+$/.test(value))fail(400,`${field.label} solo admite números`);
    // SIN-DNI-#####: DNI provisional de pacientes creados al importar ventas desde Excel (se reemplaza al completar la ficha).
    if(field.name==='dni'&&!/^\d{8,15}$/.test(value)&&!/^SIN-DNI-\d{5,7}$/.test(value))fail(400,'El DNI debe tener entre 8 y 15 dígitos');
@@ -49,6 +50,7 @@ export async function clean(mod:Module,body:Record<string,any>,creating:boolean)
   }result[field.name]=value;
  }
  if(mod.key==='categorias-pacientes'&&result.descuento_default!==undefined){const amount=Number(result.descuento_default);if(amount<0||amount>999.99)fail(400,'El descuento debe estar entre 0 y 999.99');if(result.descuento_tipo==='Porcentaje'&&amount>100)fail(400,'El porcentaje no puede superar 100');}
+ if(mod.key==='usuarios'&&result.hora_entrada&&result.hora_salida&&result.hora_salida<=result.hora_entrada)fail(400,'La hora de salida debe ser posterior a la hora de entrada');
  return result;
 }
 export async function insert(mod:Module,data:Record<string,any>,db:DB){const fields=Object.keys(data);if(!fields.length)fail(400,'No hay datos para guardar');return (await exec(`INSERT INTO ${quote(mod.table)} (${fields.map(quote).join(',')}) VALUES (${fields.map(()=>'?').join(',')})`,Object.values(data),db)).insertId;}
