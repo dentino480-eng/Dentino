@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
-import {ArrowLeft,Mail,Phone,MapPin,ShieldCheck,Clock,Stethoscope,Printer,Pencil,AlertCircle} from 'lucide-react';
+import {ArrowLeft,Mail,Phone,MapPin,ShieldCheck,Clock,Stethoscope,Printer,Pencil,AlertCircle,Trash2} from 'lucide-react';
 import {api} from './api';
+import {ConfirmDialog} from './ui';
 import type {Row} from '../shared/modules';
 
 export function UserDetail({id}:{id:string}) {
@@ -8,6 +9,7 @@ export function UserDetail({id}:{id:string}) {
   const [specialty,setSpecialty]=useState('');
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(true);
+  const [removing,setRemoving]=useState(false);
   useEffect(()=>{
     let active=true;
     setUser(null);setError('');setSpecialty('');setLoading(true);
@@ -31,9 +33,12 @@ export function UserDetail({id}:{id:string}) {
       <div><span className="eyebrow">Equipo</span><h1>Detalle de usuario</h1><p>Información personal y funciones dentro de la clínica.</p></div>
       <div className="header-actions">
         <a className="button" href="#usuarios"><ArrowLeft size={16}/>Volver a usuarios</a>
-        {user&&<><a className="button primary" href={'#usuarios?editar='+user.id_usuario}><Pencil size={16}/>Editar usuario</a><button className="button" onClick={()=>window.print()}><Printer size={16}/>Imprimir / PDF</button></>}
+        {user&&<><a className="button primary" href={'#usuarios?editar='+user.id_usuario}><Pencil size={16}/>Editar usuario</a><button className="button" onClick={()=>window.print()}><Printer size={16}/>Imprimir / PDF</button><button className="button danger" onClick={()=>setRemoving(true)}><Trash2 size={16}/>Eliminar usuario</button></>}
       </div>
     </header>
+    {removing&&user&&<ConfirmDialog title="Eliminar usuario" danger confirmText="Eliminar definitivamente" onClose={()=>setRemoving(false)}
+      message={<>Se borrará la cuenta de <b>{fullName}</b> ({user.correo}). No se puede deshacer. Si la cuenta ya tiene citas, diagnósticos, movimientos de caja u otro historial, no se podrá eliminar: en ese caso desactívala desde «Editar usuario».</>}
+      onConfirm={async()=>{await api('/recursos/usuarios/'+user.id_usuario+'/definitivo','DELETE');location.hash='usuarios';}}/>}
     {error&&<div className="notice" role="alert"><AlertCircle size={18}/>{error}</div>}
     {loading?<div className="loading" role="status">Cargando ficha del usuario…</div>:user&&<div className="user-detail-grid">
       <section className="card user-profile-card" aria-label="Resumen del usuario">

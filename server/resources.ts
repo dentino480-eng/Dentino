@@ -99,6 +99,23 @@ resourceRouter.put('/:module/:id',async(req,res)=>{const mod=checkModule(req,Str
  if(mod.key==='antecedentes')data.ultima_actualizacion=(await rows('SELECT NOW() n',[],db))[0].n;
  await update(mod,id,data,db);if(mod.key==='usuarios'&&id===req.session.user!.id_usuario&&data.contrasena)req.session.pwd=passwordStamp(data.contrasena);if(mod.key==='planes')await exec("UPDATE planes_tratamiento SET estado_pago=CASE WHEN monto_pagado>=GREATEST(0,costo_total-descuento_aplicado) THEN 'Cancelado' WHEN monto_pagado>0 THEN 'Parcial' ELSE 'Pendiente' END WHERE id_plan=?",[id],db);if(mod.key==='planes')await validateServicePayments(id,db);if(mod.key==='diagnosticos'&&req.body.odontograma){await saveOdontogram(id,req.body.odontograma,db);await syncLatestVersion(id,req.session.user!.id_usuario,db);}if(mod.key==='detalles')await recalculatePlan(old.id_plan,db);await audit(req,mod.key,id,'editar',db);
  });res.json({ok:true});});
+// Borrado definitivo de una cuenta (solo Administrador). Sirve para rehacer una cuenta mal creada; una cuenta con historial
+// (citas, diagnósticos, caja, inventario, pagos al personal o promociones) no se borra: se desactiva, para no perder trazabilidad.
+const userReferences:[string,string,string][]=[['citas','id_doctor','citas'],['diagnosticos','id_doctor','diagnósticos'],['evoluciones','id_doctor','evoluciones'],['caja_cierres','id_usuario_caja','cierres de caja'],['caja_movimientos','id_usuario_pago','movimientos de caja'],['caja_movimientos','anulado_por','movimientos de caja anulados'],['firmas_clinicas','id_usuario','firmas clínicas'],['odontograma_versiones','id_usuario','versiones de odontograma'],['inventario_movimientos','id_usuario','movimientos de inventario'],['pagos_personal','id_empleado','pagos al personal'],['pagos_personal','anulado_por','pagos al personal anulados'],['promociones_aplicadas','aplicado_por','promociones aplicadas']];
+resourceRouter.delete('/usuarios/:id/definitivo',async(req,res)=>{
+ checkModule(req,'usuarios');const id=positiveId(req.params.id);
+ if(id===req.session.user!.id_usuario)fail(400,'No puedes eliminar tu propia cuenta');
+ await transaction(async db=>{
+  const old=(await rows('SELECT id_usuario,rol FROM usuarios WHERE id_usuario=? FOR UPDATE',[id],db))[0]||fail(404,'Usuario no encontrado');
+  if(old.rol==='Administrador'&&!(await rows("SELECT 1 FROM usuarios WHERE rol='Administrador' AND estado='Activo' AND id_usuario<>? LIMIT 1",[id],db)).length)fail(409,'Debe quedar al menos un Administrador activo');
+  const used:string[]=[];
+  for(const [table,column,text] of userReferences)if((await rows(`SELECT 1 FROM ${quote(table)} WHERE ${quote(column)}=? LIMIT 1`,[id],db)).length)used.push(text);
+  if(used.length)fail(409,'Esta cuenta ya tiene '+used.join(', ')+'. No se puede eliminar sin perder ese historial: desactívala.');
+  await exec('DELETE FROM usuarios WHERE id_usuario=?',[id],db);
+  await audit(req,'usuarios',id,'eliminar',db);
+ });
+ res.json({ok:true});
+});
 resourceRouter.delete('/:module/:id',async(req,res)=>{const mod=checkModule(req,String(req.params.module));if(!mod.remove)fail(405,'Este módulo conserva sus registros');const id=positiveId(req.params.id);if(mod.key==='usuarios'&&id===req.session.user!.id_usuario)fail(400,'No puedes desactivar tu propia cuenta');await transaction(async db=>{const old=(await rows(`SELECT * FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=? FOR UPDATE`,[id],db))[0]||fail(404,'Registro no encontrado');await assertAccess(req,mod.key,old,db);await assertUnsigned(mod.key,id,db);await assertParentUnsigned(mod.key,old,db);if(mod.key==='comprobantes'&&(await rows('SELECT 1 FROM pagos_personal WHERE id_movimiento=? LIMIT 1',[old.id_movimiento],db)).length)fail(409,'El recibo de un pago al personal no se elimina: conserva su número. Anula el pago si corresponde.');
  if(mod.remove==='delete')await exec(`DELETE FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=?`,[id],db);else await update(mod,id,mod.remove==='archive'?{archivado:1}:{estado:mod.remove==='cancel'?'Cancelada':'Inactivo'},db);
  if(mod.key==='detalles')await recalculatePlan(old.id_plan,db);await audit(req,mod.key,id,'retirar',db);});res.json({ok:true});});

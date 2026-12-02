@@ -4,6 +4,7 @@
 
 - `server/resources.ts`: el correo que se genera al crear un usuario quita tildes y la ñ («Vásquez» → `vasquez`, «Peña» → `pena`). Antes salían correos como `nombre.vásquez@dentino.pe`, que los navegadores rechazan en el inicio de sesión, y la cuenta quedaba inutilizable.
 - Los campos de correo ya no aceptan tildes ni ñ: se muestra un aviso para escribirlo sin ellas.
+- **Eliminar usuario** (ficha del usuario, solo Administrador): borra definitivamente una cuenta para rehacerla si se creó mal (`DELETE /api/recursos/usuarios/:id/definitivo`). No se puede eliminar la propia cuenta ni el último Administrador activo, y una cuenta con historial (citas, diagnósticos, evoluciones, caja, inventario, firmas, odontogramas, pagos al personal o promociones) no se borra: hay que desactivarla. Queda en la auditoría.
 
 ## 2026-12-01 — Solicitud de cita por WhatsApp
 

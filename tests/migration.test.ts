@@ -258,6 +258,15 @@ assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.i
    assert.equal((await second('/api/auth/login','POST',{correo:'doctor2@validation.local',contrasena:'NuevaClave_2026!'})).status,200);assert.equal((await second('/api/dashboard')).status,200);
    await db.execute("UPDATE usuarios SET estado='Inactivo' WHERE id_usuario=5");assert.equal((await second('/api/auth/me')).data.user,null);
    assert.equal((await admin('/api/recursos/usuarios/1','PUT',{contrasena:'AdminNueva_2026!'})).status,200);assert.equal((await admin('/api/dashboard')).status,200);
+   // Correos sin tildes ni ñ, y borrado definitivo solo de cuentas sin historial.
+   const created=await admin('/api/recursos/usuarios','POST',{nombre:'José',apellido:'Peña Núñez',dni:'70000099',direccion:'Prueba',telefono:'999999990',rol:'Recepcionista',turno:'Mañana',estado:'Activo'});assert.equal(created.status,201,JSON.stringify(created.data));
+   assert.equal(created.data.credentials.correo,'jose.penanunez@dentino.pe');
+   assert.equal((await admin('/api/recursos/usuarios/'+created.data.id,'PUT',{correo:'jose.peña@dentino.pe'})).status,400);
+   assert.equal((await receptionist('/api/recursos/usuarios/'+created.data.id+'/definitivo','DELETE')).status,403);
+   assert.equal((await admin('/api/recursos/usuarios/1/definitivo','DELETE')).status,400);
+   const withHistory=await admin('/api/recursos/usuarios/2/definitivo','DELETE');assert.equal(withHistory.status,409);assert.match(String(withHistory.data.error),/desactívala/);
+   assert.equal((await admin('/api/recursos/usuarios/'+created.data.id+'/definitivo','DELETE')).status,200);
+   assert.equal((await admin('/api/recursos/usuarios/'+created.data.id)).status,404);
    // B-03: la agenda rechaza fechas imposibles (antes saltaban el límite de dos meses).
    assert.equal((await admin('/api/clinica/agenda?inicio=2026-01-01&fin=2026-13-01')).status,400);assert.equal((await admin('/api/clinica/agenda?inicio=2026-02-30&fin=2026-03-01')).status,400);
    // B-04: borrar el último comprobante de una serie no hace que su número se reutilice.
