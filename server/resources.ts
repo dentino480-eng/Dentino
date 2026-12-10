@@ -12,6 +12,8 @@ import {nextCorrelativo} from './receipts.js';
 import {requireAdminApproval} from './admin-approval.js';
 export class HttpError extends Error{constructor(public status:number,message:string){super(message);}}
 export const fail=(status:number,message:string):never=>{throw new HttpError(status,message);};
+/** Quién puede atender una cita: los doctores, y los administradores que además son doctores (tienen COP). */
+export const atiendeCitas=(alias='')=>`${alias}estado='Activo' AND (${alias}rol IN ('Doctor','Doctor externo') OR (${alias}rol='Administrador' AND COALESCE(${alias}numero_colegiatura,'')<>''))`;
 export const positiveId=(v:unknown)=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<1)fail(400,'Identificador inválido');return n;};
 export const schemas=new Map<string,Field[]>();
 export async function loadSchemas(){

@@ -2,7 +2,7 @@ import {Router} from 'express';
 import {serviceBalances} from './service-balances.js';
 export async function validateServicePayments(id:number,db:DB){const plan=(await rows('SELECT descuento_aplicado FROM planes_tratamiento WHERE id_plan=?',[id],db))[0];if(!plan)return;const details=await rows('SELECT id_detalle_plan,costo_unitario FROM planes_tratamiento_detalle WHERE id_plan=?',[id],db);const payments=await rows('SELECT id_detalle_plan,monto FROM caja_movimientos WHERE id_plan=? AND tipo_movimiento="Ingreso" AND anulado=0',[id],db);if(serviceBalances(details,payments,Number(plan.descuento_aplicado)).some(s=>s.pagado_servicio>s.total_servicio))fail(409,'El importe del servicio no puede quedar por debajo de lo ya pagado');}
 import {rows,exec,transaction,type DB} from './db.js';
-import {fail,positiveId,audit,clean,insert} from './resources.js';
+import {fail,positiveId,audit,clean,insert,atiendeCitas} from './resources.js';
 import {modules as moduleList,diasSemana} from '../shared/modules.js';
 import {patientAccess,assertAccess} from './access.js';
 import {loadVersions,ensureBaseline,snapshotVersion,changedPieces} from './odontogram.js';
@@ -16,7 +16,7 @@ export async function agendaBounds(db:DB){
  const at=(value:string,fallback:string)=>minutes(/^([01]\d|2[0-3]):[0-5]\d$/.test(value)?value:fallback);
  return {abre:at(cfg.agenda_inicio,'09:00'),cierra:at(cfg.agenda_fin,'20:00'),almuerzo:[at(cfg.almuerzo_inicio,'13:00'),at(cfg.almuerzo_fin,'14:00')]};
 }
-export async function slots(doctor:number,date:string,duration:number,exclude:number,db:DB){const user=(await rows("SELECT dias_atencion,hora_entrada,hora_salida FROM usuarios WHERE id_usuario=? AND rol IN ('Administrador','Doctor','Doctor externo') AND estado='Activo'",[doctor],db))[0]||fail(400,'Selecciona un doctor activo');const {abre,cierra,almuerzo}=await agendaBounds(db);
+export async function slots(doctor:number,date:string,duration:number,exclude:number,db:DB){const user=(await rows('SELECT dias_atencion,hora_entrada,hora_salida FROM usuarios WHERE id_usuario=? AND '+atiendeCitas(),[doctor],db))[0]||fail(400,'Selecciona un doctor activo');const {abre,cierra,almuerzo}=await agendaBounds(db);
  // Manda el horario del trabajador (hora de entrada y salida), siempre dentro del horario de la clínica.
  const start=Math.max(user.hora_entrada?minutes(user.hora_entrada):abre,abre),end=Math.min(user.hora_salida?minutes(user.hora_salida):cierra,cierra);
  if(user.dias_atencion&&!String(user.dias_atencion).split(',').includes(diasSemana[(new Date(date+'T12:00:00').getDay()+6)%7]))return [];const appointments=await rows("SELECT c.hora,COALESCE(cat.duracion_minutos,30) duration FROM citas c LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE c.id_doctor=? AND DATE(c.fecha)=? AND c.id_cita<>? AND c.estado NOT IN ('Cancelada','No asistió')",[doctor,date,exclude],db);const result=[];for(let n=start;n+duration<=end;n+=15){if(n<almuerzo[1]&&n+duration>almuerzo[0])continue;const available=!appointments.some(c=>n<minutes(c.hora)+c.duration&&n+duration>minutes(c.hora));result.push({hora:String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'),disponible:available});}return result;}
