@@ -1,5 +1,12 @@
 # Cambios
 
+## 2026-12-09 — Agenda del día hora por hora
+
+- La vista de **Día** de la agenda pasa de ser una lista a una rejilla de media en media hora, desde la apertura hasta el cierre de la clínica. Cada franja muestra sus citas; la del almuerzo queda marcada.
+- Las franjas libres tienen un botón «Libre · agendar» que abre la nueva cita con la fecha y la hora ya puestas (`client/Resources.tsx` acepta `fecha` y `hora` al crear).
+- Las citas que quedaron fuera del horario de atención (por ejemplo, agendadas antes de configurarlo) se listan aparte bajo «Fuera del horario de atención», para no esconderlas.
+- `server/clinical.ts`: `GET /api/clinica/agenda/horario` devuelve el horario de la clínica y su almuerzo.
+
 ## 2026-12-09 — Horario de atención en la agenda y recordatorio de citas
 
 - `server/clinical.ts`: los horarios que ofrece la agenda salen del horario del trabajador (hora de entrada y hora de salida del doctor) y de sus días de atención; si no los tiene configurados se usa su turno. Entre 13:00 y 14:00 no se agenda (almuerzo) y la tarde llega hasta las 20:00.

@@ -49,6 +49,8 @@ clinicalRouter.get('/agenda',async(req,res)=>{
  else if(req.query.doctor){where+=' AND c.id_doctor=?';params.push(positiveId(req.query.doctor));}
  res.json(await rows('SELECT c.id_cita,c.id_paciente,c.id_doctor,DATE_FORMAT(c.fecha,"%Y-%m-%d") fecha,c.hora,c.estado,c.motivo,CONCAT(p.nombre," ",p.apellido) paciente,p.telefono,CONCAT(u.nombre," ",u.apellido) doctor,cat.color FROM citas c JOIN pacientes p ON p.id_paciente=c.id_paciente JOIN usuarios u ON u.id_usuario=c.id_doctor LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE '+where+' ORDER BY c.fecha,c.hora',params));
 });
+// Franja que pinta la agenda del día: horario de la clínica y su almuerzo, en minutos desde medianoche.
+clinicalRouter.get('/agenda/horario',async(_req,res)=>{res.json(await agendaBounds((await import('./db.js')).pool));});
 clinicalRouter.get('/citas/horarios',async(req,res)=>{const date=String(req.query.fecha||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(date))fail(400,'Fecha inválida');res.json(await slots(positiveId(req.query.doctor),date,Math.min(240,Math.max(15,Number(req.query.duracion)||30)),Number(req.query.excluir)||0,(await import('./db.js')).pool));});
 clinicalRouter.get('/diagnosticos/:id/odontograma',async(req,res)=>{const id=positiveId(req.params.id);const diagnosis=(await rows('SELECT id_paciente FROM diagnosticos WHERE id_diagnostico=?',[id]))[0];if(!diagnosis){res.json([]);return;}await patientAccess(req,diagnosis.id_paciente);res.json(await rows('SELECT * FROM odontograma_piezas WHERE id_diagnostico=? ORDER BY numero_pieza',[id]));});
 // Catálogo de tratamientos activos (nombre y precio base) para armar planes. Lo pueden consultar los roles clínicos.

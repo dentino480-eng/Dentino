@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {Fragment,useState} from 'react';
 import {ChevronLeft,ChevronRight,MessageCircle,Plus} from 'lucide-react';
 import type {Row} from '../shared/modules';
 import {type Option,go,useLoad,Notice,Empty,Loading,Header} from './ui';
@@ -10,6 +10,8 @@ export const weekDays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 export function Agenda({canCreate,clinical,doctorView}:{canCreate:boolean;clinical:boolean;doctorView:boolean}){
  const [day,setDay]=useState(()=>new Date(iso(new Date())+'T12:00:00')),[doctor,setDoctor]=useState(''),[mode,setMode]=useState<'dia'|'semana'|'mes'>(()=>window.innerWidth<760?'dia':'semana');
  const {data:doctors}=useLoad<Option[]>(doctorView?'':'/opciones/usuarios');
+ // Horario de atención de la clínica (minutos desde medianoche), para pintar el día hora por hora.
+ const {data:horario}=useLoad<{abre:number;cierra:number;almuerzo:number[]}>('/clinica/agenda/horario');
  const first=mode==='dia'?day:mode==='semana'?weekStart(day):weekStart(new Date(day.getFullYear(),day.getMonth(),1,12));
  const last=mode==='dia'?day:mode==='semana'?addDays(first,6):addDays(weekStart(new Date(day.getFullYear(),day.getMonth()+1,0,12)),6);
  const {data,error,loading}=useLoad<Row[]>('/clinica/agenda?'+new URLSearchParams({inicio:iso(first),fin:iso(last),...(doctor?{doctor}:{})}));
@@ -24,6 +26,22 @@ export function Agenda({canCreate,clinical,doctorView}:{canCreate:boolean;clinic
  const waLink=(c:Row)=>{const phone=String(c.telefono||'').replace(/\D/g,'');if(!phone||/Cancelada|No asisti|Atendida/.test(String(c.estado)))return'';
   const cuando=new Date(c.fecha+'T12:00:00').toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long'});
   return 'https://wa.me/'+(phone.length===9?'51'+phone:phone)+'?text='+encodeURIComponent('Hola '+c.paciente+', te recordamos tu cita del '+cuando+' a las '+String(c.hora).slice(0,5)+' con '+c.doctor+'.');};
+ const hhmm=(n:number)=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ const asMinutes=(hora:unknown)=>Number(String(hora).slice(0,2))*60+Number(String(hora).slice(3,5));
+ const dayRow=(c:Row)=>{const wa=waLink(c);return <div className="agenda-day-row" key={c.id_cita}>{chip(c,true)}{wa&&<a className="button small" href={wa} target="_blank" rel="noreferrer" title="Recordar la cita por WhatsApp"><MessageCircle size={15}/>Recordar</a>}</div>;};
+ // Vista de día hora por hora: cada media hora muestra sus citas, el almuerzo o un hueco libre para agendar.
+ const hourGrid=(list:Row[])=>{
+  const {abre,cierra,almuerzo}=horario!;const rows=[];
+  for(let n=abre;n<cierra;n+=30){
+   const here=list.filter(c=>{const m=asMinutes(c.hora);return m>=n&&m<n+30;}),lunch=n<almuerzo[1]&&n+30>almuerzo[0];
+   rows.push(<Fragment key={n}><div className="agenda-hour">{hhmm(n)}</div><div className={'agenda-slot'+(lunch?' lunch':'')}>
+    {here.length?here.map(dayRow):lunch?<span className="muted">Almuerzo</span>:canCreate?<button type="button" className="agenda-free" onClick={()=>go('citas?crear=1&fecha='+iso(day)+'&hora='+hhmm(n))}>Libre · agendar</button>:null}
+   </div></Fragment>);
+  }
+  // Citas que quedaron fuera del horario actual de la clínica: se muestran igual para no esconderlas.
+  const fuera=list.filter(c=>asMinutes(c.hora)<abre||asMinutes(c.hora)>=cierra);
+  return <><div className="agenda-hours">{rows}</div>{fuera.length>0&&<div className="agenda-outside"><h3>Fuera del horario de atención</h3>{fuera.map(dayRow)}</div>}</>;
+ };
  const days:Date[]=[];for(let d=first;iso(d)<=iso(last);d=addDays(d,1))days.push(d);
  return <><Header heading="Agenda clínica" description="Citas por día, semana o mes.">{canCreate&&<button className="button primary" onClick={()=>go('citas?crear=1')}><Plus size={16}/>Nueva cita</button>}</Header>
   <section className="card">
@@ -33,7 +51,7 @@ export function Agenda({canCreate,clinical,doctorView}:{canCreate:boolean;clinic
      {!doctorView&&<select aria-label="Doctor" value={doctor} onChange={e=>setDoctor(e.target.value)}><option value="">Todos los doctores</option>{doctors?.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select>}</div>
    </div>
    <Notice error={error}/>
-   {loading&&!data?<Loading/>:mode==='dia'?(!(byDay.get(iso(day))||[]).length?<Empty>No hay citas este día.</Empty>:<div className="agenda-day">{(byDay.get(iso(day))||[]).map(c=>{const wa=waLink(c);return <div className="agenda-day-row" key={c.id_cita}>{chip(c,true)}{wa&&<a className="button small" href={wa} target="_blank" rel="noreferrer" title="Recordar la cita por WhatsApp"><MessageCircle size={15}/>Recordar</a>}</div>;})}</div>)
+   {loading&&!data?<Loading/>:mode==='dia'?(horario?hourGrid(byDay.get(iso(day))||[]):!(byDay.get(iso(day))||[]).length?<Empty>No hay citas este día.</Empty>:<div className="agenda-day">{(byDay.get(iso(day))||[]).map(dayRow)}</div>)
    :<div className={'agenda-grid '+mode}>{weekDays.map(w=><div key={w} className="agenda-weekday">{w}</div>)}{days.map(d=>{const key=iso(d),list=byDay.get(key)||[],outside=mode==='mes'&&d.getMonth()!==day.getMonth(),max=mode==='mes'?3:20;return <div key={key} className={'agenda-cell'+(key===today?' today':'')+(outside?' outside':'')+(list.length?'':' empty')}>
      <button type="button" className="agenda-date" onClick={()=>{setDay(new Date(key+'T12:00:00'));setMode('dia');}} aria-label={'Ver el '+d.toLocaleDateString('es-PE',{day:'numeric',month:'long'})}><span className="agenda-wd">{weekDays[(d.getDay()+6)%7]}</span>{d.getDate()}</button>
      {list.slice(0,max).map(c=>chip(c))}{list.length>max&&<button type="button" className="agenda-more" onClick={()=>{setDay(new Date(key+'T12:00:00'));setMode('dia');}}>+{list.length-max} más</button>}

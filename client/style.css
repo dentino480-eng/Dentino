@@ -198,6 +198,14 @@
 .agenda-day-row{display:flex;gap:8px;align-items:center}
 .agenda-day-row .agenda-chip{flex:1;min-width:0}
 .agenda-day-row .button{flex:0 0 auto}
+.agenda-hours{display:grid;grid-template-columns:52px 1fr;column-gap:10px}
+.agenda-hour{font-size:11px;color:var(--c-text-muted);text-align:right;padding:6px 0;border-top:1px solid var(--c-line)}
+.agenda-slot{display:flex;flex-direction:column;gap:6px;min-height:34px;padding:5px 0;border-top:1px solid var(--c-line)}
+.agenda-slot.lunch{background:var(--c-bg-muted);color:var(--c-text-muted);font-size:12px;justify-content:center}
+.agenda-free{align-self:flex-start;border:1px dashed var(--c-line-strong);border-radius:6px;background:none;color:var(--c-text-subtle);font:inherit;font-size:12px;padding:4px 10px;cursor:pointer}
+.agenda-free:hover{border-color:var(--c-action);color:var(--c-action)}
+.agenda-outside{margin-top:16px}
+.agenda-outside h3{font-size:13px;color:var(--c-text-muted);margin:0 0 8px}
 .agenda-day .agenda-chip{padding:10px 12px;font-size:13px;white-space:normal}
 .agenda-count{margin:14px 0 0;font-size:12px}
 @media (width<=760px){.agenda-grid{grid-template-columns:1fr}.agenda-weekday{display:none}.agenda-grid.semana .agenda-cell,.agenda-cell{min-height:0}.agenda-cell.outside{display:none}.agenda-wd{display:inline}.agenda-filters,.agenda-filters select{width:100%}}
