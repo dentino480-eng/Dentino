@@ -12,11 +12,11 @@ export async function saveOdontogram(id:number,pieces:any[],db:DB){if(!Array.isA
 export const minutes=(time:string)=>Number(time.slice(0,2))*60+Number(time.slice(3,5));
 // Horario de atención de la clínica (Configuración de la clínica). Por defecto, de 09:00 a 20:00 con almuerzo de 13:00 a 14:00.
 export async function agendaBounds(db:DB){
- const cfg:Record<string,string>=Object.fromEntries((await rows("SELECT clave,valor FROM configuracion_clinica WHERE clave IN ('agenda_inicio','agenda_fin','almuerzo_inicio','almuerzo_fin')",[],db)).map(r=>[r.clave,String(r.valor||'')]));
+ const cfg:Record<string,string>=Object.fromEntries((await rows("SELECT clave,valor FROM configuracion_clinica WHERE clave IN ('agenda_inicio','agenda_fin','almuerzo_inicio','almuerzo_fin','dias_cerrados')",[],db)).map(r=>[r.clave,String(r.valor||'')]));
  const at=(value:string,fallback:string)=>minutes(/^([01]\d|2[0-3]):[0-5]\d$/.test(value)?value:fallback);
- return {abre:at(cfg.agenda_inicio,'09:00'),cierra:at(cfg.agenda_fin,'20:00'),almuerzo:[at(cfg.almuerzo_inicio,'13:00'),at(cfg.almuerzo_fin,'14:00')]};
+ return {abre:at(cfg.agenda_inicio,'09:00'),cierra:at(cfg.agenda_fin,'20:00'),almuerzo:[at(cfg.almuerzo_inicio,'13:00'),at(cfg.almuerzo_fin,'14:00')],cerrados:String(cfg.dias_cerrados||'').split(',').map(d=>d.trim()).filter(Boolean)};
 }
-export async function slots(doctor:number,date:string,duration:number,exclude:number,db:DB){const user=(await rows('SELECT dias_atencion,hora_entrada,hora_salida FROM usuarios WHERE id_usuario=? AND '+atiendeCitas(),[doctor],db))[0]||fail(400,'Selecciona un doctor activo');const {abre,cierra,almuerzo}=await agendaBounds(db);
+export async function slots(doctor:number,date:string,duration:number,exclude:number,db:DB){const user=(await rows('SELECT dias_atencion,hora_entrada,hora_salida FROM usuarios WHERE id_usuario=? AND '+atiendeCitas(),[doctor],db))[0]||fail(400,'Selecciona un doctor activo');const {abre,cierra,almuerzo,cerrados}=await agendaBounds(db);if(cerrados.includes(date))return [];
  // Manda el horario del trabajador (hora de entrada y salida), siempre dentro del horario de la clínica.
  const start=Math.max(user.hora_entrada?minutes(user.hora_entrada):abre,abre),end=Math.min(user.hora_salida?minutes(user.hora_salida):cierra,cierra);
  if(user.dias_atencion&&!String(user.dias_atencion).split(',').includes(diasSemana[(new Date(date+'T12:00:00').getDay()+6)%7]))return [];const appointments=await rows("SELECT c.hora,COALESCE(cat.duracion_minutos,30) duration FROM citas c LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE c.id_doctor=? AND DATE(c.fecha)=? AND c.id_cita<>? AND c.estado NOT IN ('Cancelada','No asistió')",[doctor,date,exclude],db);const result=[];for(let n=start;n+duration<=end;n+=15){if(n<almuerzo[1]&&n+duration>almuerzo[0])continue;const available=!appointments.some(c=>n<minutes(c.hora)+c.duration&&n+duration>minutes(c.hora));result.push({hora:String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'),disponible:available});}return result;}
@@ -47,8 +47,18 @@ clinicalRouter.get('/agenda',async(req,res)=>{
  const user=req.session.user!;const params:any[]=[start,end];let where='DATE(c.fecha) BETWEEN ? AND ?';
  if(user.rol==='Doctor'||user.rol==='Doctor externo'){where+=' AND c.id_doctor=?';params.push(user.id_usuario);}
  else if(req.query.doctor){where+=' AND c.id_doctor=?';params.push(positiveId(req.query.doctor));}
- res.json(await rows('SELECT c.id_cita,c.id_paciente,c.id_doctor,DATE_FORMAT(c.fecha,"%Y-%m-%d") fecha,c.hora,c.estado,c.motivo,CONCAT(p.nombre," ",p.apellido) paciente,p.telefono,CONCAT(u.nombre," ",u.apellido) doctor,cat.color FROM citas c JOIN pacientes p ON p.id_paciente=c.id_paciente JOIN usuarios u ON u.id_usuario=c.id_doctor LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE '+where+' ORDER BY c.fecha,c.hora',params));
+ res.json(await rows('SELECT c.id_cita,c.id_paciente,c.id_doctor,DATE_FORMAT(c.fecha,"%Y-%m-%d") fecha,c.hora,c.estado,c.motivo,CONCAT(p.nombre," ",p.apellido) paciente,p.telefono,CONCAT(u.nombre," ",u.apellido) doctor,cat.color,COALESCE(cat.duracion_minutos,30) duracion FROM citas c JOIN pacientes p ON p.id_paciente=c.id_paciente JOIN usuarios u ON u.id_usuario=c.id_doctor LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE '+where+' ORDER BY c.fecha,c.hora',params));
 });
+/** Cierra las citas que ya pasaron y nadie tocó: Pendiente pasa a No asistió y queda en la auditoría.
+ *  shortcut: solo mira los últimos 7 días, para no reescribir de golpe el historial viejo; si alguna vez hace falta recuperar más atrás, se corre a mano. */
+export async function closePastAppointments(){
+ const vencidas=await rows("SELECT id_cita FROM citas WHERE estado='Pendiente' AND DATE(fecha)<CURRENT_DATE AND DATE(fecha)>=DATE_SUB(CURRENT_DATE,INTERVAL 7 DAY) LIMIT 200");
+ for(const cita of vencidas){
+  await exec("UPDATE citas SET estado='No asistió' WHERE id_cita=? AND estado='Pendiente'",[cita.id_cita]);
+  await exec("INSERT INTO dentino_audit(usuario,modulo,registro,accion,detalle) VALUES (NULL,'citas',?,'estado_no_asistio',?)",[cita.id_cita,'Cierre automático de cita vencida']);
+ }
+ return vencidas.length;
+}
 // Franja que pinta la agenda del día: horario de la clínica y su almuerzo, en minutos desde medianoche.
 clinicalRouter.get('/agenda/horario',async(_req,res)=>{res.json(await agendaBounds((await import('./db.js')).pool));});
 clinicalRouter.get('/citas/horarios',async(req,res)=>{const date=String(req.query.fecha||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(date))fail(400,'Fecha inválida');res.json(await slots(positiveId(req.query.doctor),date,Math.min(240,Math.max(15,Number(req.query.duracion)||30)),Number(req.query.excluir)||0,(await import('./db.js')).pool));});

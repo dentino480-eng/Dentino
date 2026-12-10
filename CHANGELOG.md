@@ -1,5 +1,15 @@
 # Cambios
 
+## 2026-12-09 — Citas: borrado, días cerrados, cierre automático y búsqueda sin límite
+
+- **Eliminar una cita** (solo Administrador): `DELETE /api/recursos/citas/:id/definitivo`, con botón propio en el listado y aviso de que no se puede deshacer. Cancelar sigue siendo lo normal: conserva el registro y libera el horario. Queda en la auditoría.
+- **Buscar pacientes sin el límite de 1.000**: `/api/opciones/:modulo` acepta `q` (busca en el servidor) e `id` (recupera el registro ya elegido). Antes la lista traía solo los 1.000 más recientes y los pacientes antiguos no aparecían, sin ningún aviso.
+- **Las citas vencidas se cierran solas**: una cita «Pendiente» de un día que ya pasó queda como «No asistió», con su registro en la auditoría. Solo mira los últimos 7 días, para no reescribir de golpe el historial viejo.
+- **Días cerrados** (Configuración de la clínica): feriados y vacaciones como fechas AAAA-MM-DD separadas por comas. Esos días la agenda no ofrece horarios y el servidor rechaza la cita; las citas que ya existan se siguen viendo.
+- **La cita ocupa su duración real** en la agenda del día: una cita de 60 minutos bloquea sus dos franjas y en la segunda dice «(continúa)» en vez de ofrecer agendar. El chip muestra la hora de inicio y de fin.
+- **Correos que no salieron**: Configuración lista los últimos cinco fallidos con su destinatario, intentos y código de error.
+- `server/migrate.ts`: `citas.fecha` pasa de fecha y hora a solo fecha (`20261209_cita_fecha_date`). La hora real siempre estuvo en la columna `hora`; de esa mezcla venía el error «Fecha: fecha inválida».
+
 ## 2026-12-09 — Agenda del día hora por hora
 
 - La vista de **Día** de la agenda pasa de ser una lista a una rejilla de media en media hora, desde la apertura hasta el cierre de la clínica (por defecto, de 09:00 a 20:00). Cada franja muestra sus citas; la del almuerzo queda marcada.

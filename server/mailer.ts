@@ -47,5 +47,7 @@ export function startMailWorker(){const timer=setInterval(()=>void processMailQu
 export async function mailStats(){
  const counts:Record<string,number>={Pendiente:0,Enviado:0,Fallido:0};
  for(const row of await rows('SELECT estado,COUNT(*) n FROM cola_correos GROUP BY estado'))counts[row.estado]=Number(row.n);
- return {configurado:mailConfigured(),pendientes:counts.Pendiente,enviados:counts.Enviado,fallidos:counts.Fallido};
+ // Los últimos fallidos, para que el administrador vea qué correo no salió y por qué (código corto del error, nunca el mensaje completo).
+ const ultimos=await rows("SELECT destinatario,asunto,ultimo_error,intentos,fecha_creacion FROM cola_correos WHERE estado='Fallido' ORDER BY id_correo DESC LIMIT 5");
+ return {configurado:mailConfigured(),pendientes:counts.Pendiente,enviados:counts.Enviado,fallidos:counts.Fallido,ultimos_fallidos:ultimos};
 }

@@ -11,8 +11,8 @@ import {pool,rows,exec,transaction} from './db.js';
 import {closeExpiredCashes} from './automatic-cash.js';
 import {migrate} from './migrate.js';
 import {DbSessionStore,passwordStamp} from './session.js';
-import {resourceRouter,loadSchemas,fail,HttpError,atiendeCitas} from './resources.js';
-import {clinicalRouter} from './clinical.js';
+import {resourceRouter,loadSchemas,fail,HttpError,atiendeCitas,positiveId} from './resources.js';
+import {clinicalRouter,closePastAppointments} from './clinical.js';
 import {financeRouter} from './finance.js';
 import {reportsRouter} from './reports.js';
 import {modules,cashierCan} from '../shared/modules.js';
@@ -89,7 +89,15 @@ app.get('/api/opciones/:module',async(req,res)=>{const mod=modules.find(m=>m.key
  planes:"CONCAT('Plan #',id_plan,' · ',COALESCE((SELECT CONCAT(p.nombre,' ',p.apellido) FROM diagnosticos d JOIN pacientes p ON p.id_paciente=d.id_paciente WHERE d.id_diagnostico=planes_tratamiento.id_diagnostico),'Paciente'),' · ',estado_plan)",
  detalles:"CONCAT('Plan #',id_plan,' · ',COALESCE((SELECT t.nombre_tratamiento FROM catalogo_tratamientos t WHERE t.id_tratamiento=planes_tratamiento_detalle.id_tratamiento),'Tratamiento'),' · Pieza ',COALESCE(CAST(diente AS TEXT),'—'),' · ',COALESCE((SELECT CONCAT(p.nombre,' ',p.apellido) FROM planes_tratamiento pl JOIN diagnosticos d ON d.id_diagnostico=pl.id_diagnostico JOIN pacientes p ON p.id_paciente=d.id_paciente WHERE pl.id_plan=planes_tratamiento_detalle.id_plan),'Paciente'))",
  evoluciones:"CONCAT('Evolución #',id_evolucion,' · ',DATE(fecha_evolucion))"
-};if(optionLabels[mod.key])expression=optionLabels[mod.key];const scope=scopeFor(req,mod.key,true);const filter=mod.key==='usuarios'?' WHERE '+atiendeCitas():scope?' WHERE '+scope.sql:'';res.json(await rows(`SELECT ${mod.pk} id,${expression} label FROM ${mod.table}${filter} ORDER BY ${mod.pk} DESC LIMIT 1000`,scope?scope.params:[]));});
+};if(optionLabels[mod.key])expression=optionLabels[mod.key];const scope=scopeFor(req,mod.key,true);
+ // Las listas largas no se traen enteras: `q` busca en el servidor (así no se pierden los registros antiguos) e `id` recupera el que ya está elegido.
+ const q=String(req.query.q||'').trim().slice(0,80),chosen=req.query.id?positiveId(req.query.id):0;
+ const conditions:string[]=[],params:any[]=[];
+ if(mod.key==='usuarios')conditions.push(atiendeCitas());else if(scope){conditions.push(scope.sql);params.push(...scope.params);}
+ if(chosen){conditions.push(`${mod.pk}=?`);params.push(chosen);}
+ else if(q){conditions.push(`(${expression}) LIKE ?`);params.push('%'+q+'%');}
+ const filter=conditions.length?' WHERE '+conditions.join(' AND '):'';
+ res.json(await rows(`SELECT ${mod.pk} id,${expression} label FROM ${mod.table}${filter} ORDER BY ${mod.pk} DESC LIMIT ${q||chosen?50:1000}`,params));});
 app.get('/api/comprobantes/:id/detalle',async(req,res)=>{if(!['Administrador','Recepcionista'].includes(req.session.user!.rol))fail(403,'Tu rol no tiene acceso a los comprobantes');const data=await rows('SELECT c.id_comprobante,c.tipo_comprobante,c.serie,c.correlativo,c.fecha_emision,m.id_movimiento,m.monto,m.descuento,m.servicio_pago,m.metodo_pago,m.descripcion,m.id_plan,CONCAT(p.nombre," ",p.apellido) paciente,p.dni,p.direccion FROM comprobantes c JOIN caja_movimientos m ON m.id_movimiento=c.id_movimiento LEFT JOIN pacientes p ON p.id_paciente=m.id_paciente WHERE c.id_comprobante=?',[Number(req.params.id)]);const receipt=data[0]||fail(404,'Comprobante no encontrado');const plan=receipt.id_plan?(await rows('SELECT id_plan,estado_plan,costo_total,descuento_aplicado,monto_pagado FROM planes_tratamiento WHERE id_plan=?',[receipt.id_plan]))[0]||null:null;const tratamientos=plan?await rows('SELECT dt.id_detalle_plan,ct.nombre_tratamiento,dt.diente,dt.costo_unitario,dt.estado_tratamiento FROM planes_tratamiento_detalle dt JOIN catalogo_tratamientos ct ON ct.id_tratamiento=dt.id_tratamiento WHERE dt.id_plan=? ORDER BY dt.id_detalle_plan',[plan.id_plan]):[];res.json({...receipt,plan,tratamientos,empresa:await loadSettings()});});
 app.get('/api/modulos',(req,res)=>res.json(modules.filter(m=>(!m.admin||req.session.user!.rol==='Administrador'||cashierCan(m,req.session.user!.rol))&&!(req.session.user!.rol==='Recepcionista'&&clinicalModules.includes(m.key)))));
 // Panel de inicio: los doctores ven solo sus citas; Administrador ve además saldos pendientes y alertas de inventario.
@@ -119,5 +127,5 @@ app.use(express.static(path.join(root,'dist')));app.get('/{*path}',(_req,res)=>r
 app.use(async(error:any,req:express.Request,res:express.Response,_next:express.NextFunction)=>{const status=error instanceof HttpError?error.status:error?.type==='entity.parse.failed'?400:error?.type==='entity.too.large'?413:error.code==='ER_DUP_ENTRY'?409:error.code?.startsWith('ER_NO_REFERENCED')||error.code?.startsWith('ER_ROW_IS_REFERENCED')?409:error instanceof multer.MulterError?400:500;if(status===500)console.error('Error en',req.method,req.originalUrl.split('?')[0],error);if(status===403)await auditEvent(req,{usuario:req.session?.user?.id_usuario??null,modulo:'seguridad',registro:0,accion:'acceso_denegado',detalle:(req.method+' '+req.originalUrl.split('?')[0]).slice(0,200)});res.status(status).json({error:status===500?'No se pudo completar la operación. Intenta de nuevo.':error instanceof HttpError?error.message:error?.type==='entity.parse.failed'?'Solicitud mal formada.':error?.type==='entity.too.large'?'La solicitud es demasiado grande.':error.code==='ER_DUP_ENTRY'?'Ya existe un registro con esos datos únicos.':status===409?'El registro está relacionado con otros datos. Revisa las referencias.':'Archivo inválido o demasiado grande.'});if(status===500)console.error('Error de operación:',error.code||error.name);});
 let closingCash=false;export async function closeDueCash(){if(closingCash)return;closingCash=true;try{await transaction(db=>closeExpiredCashes(db));}catch(e){console.error('No se pudo verificar el cierre automático:',(e as any).code||'error');}finally{closingCash=false;}}
 /** Cierre automático de cajas vencidas y envío de correos pendientes; con `sessions`, también borra sesiones vencidas. */
-export async function maintenance(sessions=false){await closeDueCash();await processMailQueue().catch(e=>console.error('Cola de correos:',e?.code||'error'));if(sessions)await exec('DELETE FROM dentino_sessions WHERE expires<?',[Date.now()]).catch(()=>{});}
+export async function maintenance(sessions=false){await closeDueCash();await closePastAppointments().catch(e=>console.error('Citas vencidas:',e?.code||'error'));await processMailQueue().catch(e=>console.error('Cola de correos:',e?.code||'error'));if(sessions)await exec('DELETE FROM dentino_sessions WHERE expires<?',[Date.now()]).catch(()=>{});}
 export default app;

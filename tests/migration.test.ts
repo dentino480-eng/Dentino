@@ -13,7 +13,7 @@ test('Flujos de Dentino sobre una base aislada: auth, permisos, clínica, caja, 
   for(const [id,rol,email] of [[1,'Administrador','admin@validation.local'],[2,'Doctor','doctor@validation.local'],[3,'Recepcionista','recepcion@validation.local'],[4,'Doctor externo','externo@validation.local'],[5,'Doctor','doctor2@validation.local']])await db.execute('INSERT INTO usuarios(id_usuario,nombre,apellido,dni,direccion,telefono,correo,contrasena,rol,turno,estado) VALUES (?,"Prueba","Aislada",?,"Validación","999999999",?,?,?,"Mañana","Activo")',[id,String(90000000+Number(id)),email,phpHash,rol]);
   await db.execute('INSERT INTO categorias_citas(id_categoria,nombre_categoria,duracion_minutos,color,estado) VALUES (1,"Control",30,"#007bff","Activo")');
   await db.execute('INSERT INTO catalogo_tratamientos(id_tratamiento,nombre_tratamiento,precio_base,duracion_estimada,estado) VALUES (1,"Control de prueba",80,30,"Activo")');
-  server=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:process.cwd(),env:{...process.env,DATABASE_URL:testDb.url,PORT:'3101',NODE_ENV:'test',API_RATE_LIMIT:'5000',APP_ORIGIN:'http://127.0.0.1:3101',SMTP_HOST:'127.0.0.1',SMTP_PORT:'1',SMTP_FROM:'dentino@example.com',NOTIFY_EMAIL:'admin@example.com'},stdio:['ignore','pipe','pipe']});let output='';server.stdout?.on('data',b=>output+=b.toString());server.stderr?.on('data',b=>output+=b.toString());
+  server=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:process.cwd(),env:{...process.env,DATABASE_URL:testDb.url,PORT:'3101',NODE_ENV:'test',API_RATE_LIMIT:'5000',APP_ORIGIN:'http://127.0.0.1:3101',SMTP_HOST:'127.0.0.1',SMTP_PORT:'1',SMTP_FROM:'dentino@example.com',CRON_SECRET:'prueba-cron',NOTIFY_EMAIL:'admin@example.com'},stdio:['ignore','pipe','pipe']});let output='';server.stdout?.on('data',b=>output+=b.toString());server.stderr?.on('data',b=>output+=b.toString());
   server.on('error',e=>output+=e.message);server.on('exit',(code)=>output+=' Exit: '+code);let up=false;for(let i=0;i<500;i++){try{const r=await fetch('http://127.0.0.1:3101/api/health');if(r.ok){up=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(up,'API de validación no inició: '+output);
   const client=()=>{let cookie='',csrf='';return async(url:string,method='GET',body?:any,extra:Record<string,string>={})=>{const form=body instanceof FormData;const r=await fetch('http://127.0.0.1:3101'+url,{method,headers:{Cookie:cookie,...(form?{}:{'Content-Type':'application/json'}),'X-CSRF-Token':csrf,...extra},body:body===undefined?undefined:form?body:JSON.stringify(body)});const cookies=r.headers.getSetCookie();if(cookies.length)cookie=cookies.map(c=>c.split(';')[0]).join('; ');const contentType=r.headers.get('content-type')||'';const data=contentType.includes('application/json')?await r.json():await r.arrayBuffer();if(data.csrf)csrf=data.csrf;return{status:r.status,data,r};};};
   const admin=client();assert.equal((await admin('/api/recursos/pacientes')).status,401);await admin('/api/auth/me');assert.equal((await admin('/api/auth/login','POST',{correo:'admin@validation.local',contrasena:password})).status,200);
@@ -209,6 +209,23 @@ assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.i
   // Auditoría 2, hallazgos medios.
   {
    // M-01: una cita «No asistió» libera su horario; volver a confirmarla debe revalidar que el horario siga libre.
+   // Buscar en el servidor: las listas largas no se traen enteras, así que `q` filtra e `id` recupera el elegido.
+   const todos=await admin('/api/opciones/pacientes');const uno=todos.data[0];
+   assert.ok((await admin('/api/opciones/pacientes?q='+encodeURIComponent(String(uno.label).slice(0,5)))).data.some((o:any)=>o.id===uno.id),'la búsqueda del servidor debe encontrar al paciente');
+   assert.deepEqual((await admin('/api/opciones/pacientes?id='+uno.id)).data.map((o:any)=>o.id),[uno.id]);
+   // Días cerrados de la clínica: ese día no se agenda.
+   assert.equal((await admin('/api/configuracion','PUT',{dias_cerrados:'2027-05-10'})).status,200);
+   assert.equal((await admin('/api/recursos/citas','POST',{id_paciente:patientId,id_doctor:2,fecha:'2027-05-10',hora:'10:00',id_categoria_cita:1,motivo:'Feriado',estado:'Pendiente'})).status,409);
+   assert.equal((await admin('/api/configuracion','PUT',{dias_cerrados:''})).status,200);
+   // Eliminar una cita: solo el Administrador, y desaparece de verdad.
+   const borrable=await admin('/api/recursos/citas','POST',{id_paciente:patientId,id_doctor:2,fecha:'2027-05-11',hora:'10:00',id_categoria_cita:1,motivo:'Para borrar',estado:'Pendiente'});assert.equal(borrable.status,201,JSON.stringify(borrable.data));
+   assert.equal((await receptionist('/api/recursos/citas/'+borrable.data.id+'/definitivo','DELETE')).status,403);
+   assert.equal((await admin('/api/recursos/citas/'+borrable.data.id+'/definitivo','DELETE')).status,200);
+   assert.equal((await admin('/api/recursos/citas/'+borrable.data.id)).status,404);
+   // Citas vencidas: una cita de ayer que nadie cerró pasa sola a «No asistió» con el mantenimiento diario.
+   await db.execute("INSERT INTO citas(id_paciente,id_doctor,fecha,hora,estado,motivo) VALUES (?,?,CURRENT_DATE-1,'10:00','Pendiente','Vencida')",[patientId,2]);
+   assert.equal((await fetch('http://127.0.0.1:3101/api/cron/mantenimiento',{headers:{Authorization:'Bearer prueba-cron'}})).status,200);
+   assert.equal((await db.query("SELECT estado FROM citas WHERE motivo='Vencida'"))[0][0].estado,'No asistió');
    const missed=await admin('/api/recursos/citas','POST',{id_paciente:other.data.id,id_doctor:2,fecha:'2026-11-04',hora:'10:00',id_categoria_cita:1,motivo:'Control',estado:'Pendiente'});assert.equal(missed.status,201,JSON.stringify(missed.data));
    assert.equal((await admin('/api/clinica/citas/'+missed.data.id+'/estado','POST',{estado:'No asistió'})).status,200);
    const replacement=await admin('/api/recursos/citas','POST',{id_paciente:other.data.id,id_doctor:2,fecha:'2026-11-04',hora:'10:00',id_categoria_cita:1,motivo:'Reemplazo',estado:'Pendiente'});assert.equal(replacement.status,201,JSON.stringify(replacement.data));

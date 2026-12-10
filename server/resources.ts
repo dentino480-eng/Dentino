@@ -121,6 +121,19 @@ resourceRouter.delete('/usuarios/:id/definitivo',async(req,res)=>{
  });
  res.json({ok:true});
 });
+// Borrado definitivo de una cita (solo Administrador). Lo normal es cancelarla, que conserva el registro y libera el horario;
+// esto es para quitar una cita creada por error. Queda en la auditoría.
+resourceRouter.delete('/citas/:id/definitivo',async(req,res)=>{
+ checkModule(req,'citas');
+ if(req.session.user!.rol!=='Administrador')fail(403,'Necesitas el rol Administrador para eliminar una cita');
+ const id=positiveId(req.params.id);
+ await transaction(async db=>{
+  (await rows('SELECT id_cita FROM citas WHERE id_cita=? FOR UPDATE',[id],db))[0]||fail(404,'Cita no encontrada');
+  await exec('DELETE FROM citas WHERE id_cita=?',[id],db);
+  await audit(req,'citas',id,'eliminar',db);
+ });
+ res.json({ok:true});
+});
 resourceRouter.delete('/:module/:id',async(req,res)=>{const mod=checkModule(req,String(req.params.module));if(!mod.remove)fail(405,'Este módulo conserva sus registros');const id=positiveId(req.params.id);if(mod.key==='usuarios'&&id===req.session.user!.id_usuario)fail(400,'No puedes desactivar tu propia cuenta');if(mod.key==='pacientes')await requireAdminApproval(req,'archivar_paciente','archivar al paciente #'+id);await transaction(async db=>{const old=(await rows(`SELECT * FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=? FOR UPDATE`,[id],db))[0]||fail(404,'Registro no encontrado');await assertAccess(req,mod.key,old,db);await assertUnsigned(mod.key,id,db);await assertParentUnsigned(mod.key,old,db);if(mod.key==='comprobantes'&&(await rows('SELECT 1 FROM pagos_personal WHERE id_movimiento=? LIMIT 1',[old.id_movimiento],db)).length)fail(409,'El recibo de un pago al personal no se elimina: conserva su número. Anula el pago si corresponde.');
  if(mod.remove==='delete')await exec(`DELETE FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=?`,[id],db);else await update(mod,id,mod.remove==='archive'?{archivado:1}:{estado:mod.remove==='cancel'?'Cancelada':'Inactivo'},db);
  if(mod.key==='detalles')await recalculatePlan(old.id_plan,db);await audit(req,mod.key,id,'retirar',db);});res.json({ok:true});});

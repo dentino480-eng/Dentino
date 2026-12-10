@@ -22,6 +22,11 @@ const migrations:{version:string;sql:string[]}[]=[
   'ALTER TABLE usuarios ALTER COLUMN turno DROP NOT NULL',
   `DELETE FROM dentino_columns WHERE "TABLE_NAME"='usuarios' AND "COLUMN_NAME"='turno'`,
  ]},
+ // La fecha de la cita guardaba fecha y hora, pero la hora real vive en la columna `hora`: se queda solo con la fecha.
+ {version:'20261209_cita_fecha_date',sql:[
+  'ALTER TABLE citas ALTER COLUMN fecha TYPE date USING fecha::date',
+  `UPDATE dentino_columns SET "DATA_TYPE"='date',"COLUMN_TYPE"='date' WHERE "TABLE_NAME"='citas' AND "COLUMN_NAME"='fecha'`,
+ ]},
 ];
 export async function migrate(){
  const present=await rows("SELECT to_regclass('dentino_migrations') t");
