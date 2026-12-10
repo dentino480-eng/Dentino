@@ -2,7 +2,7 @@
 
 ## 2026-12-09 — Agenda del día hora por hora
 
-- La vista de **Día** de la agenda pasa de ser una lista a una rejilla de media en media hora, desde la apertura hasta el cierre de la clínica. Cada franja muestra sus citas; la del almuerzo queda marcada.
+- La vista de **Día** de la agenda pasa de ser una lista a una rejilla de media en media hora, desde la apertura hasta el cierre de la clínica (por defecto, de 09:00 a 20:00). Cada franja muestra sus citas; la del almuerzo queda marcada.
 - Las franjas libres tienen un botón «Libre · agendar» que abre la nueva cita con la fecha y la hora ya puestas (`client/Resources.tsx` acepta `fecha` y `hora` al crear).
 - Las citas que quedaron fuera del horario de atención (por ejemplo, agendadas antes de configurarlo) se listan aparte bajo «Fuera del horario de atención», para no esconderlas.
 - `server/clinical.ts`: `GET /api/clinica/agenda/horario` devuelve el horario de la clínica y su almuerzo.
@@ -14,7 +14,7 @@
 - `client/Resources.tsx`: al editar una cita ya no sale «Fecha: fecha inválida». La fecha llegaba del servidor con hora y el formulario la enviaba completa.
 - Los campos que apuntan a otro registro (Paciente, Doctor, Categoría…) ya no son una lista larga: se escribe para buscar y el navegador va filtrando las coincidencias. Si dos registros se llaman igual se distinguen con su número («Luciana Torres #42»).
 - En esa búsqueda los pacientes salen con su DNI («Luciana Torres · 70123456»), para encontrarlos por nombre o por documento.
-- **Horario de atención en Configuración de la clínica**: hora de apertura, de cierre y la franja del almuerzo. La agenda solo ofrece horarios dentro de eso. Vacío: de 08:00 a 20:00 con almuerzo de 13:00 a 14:00.
+- **Horario de atención en Configuración de la clínica**: hora de apertura, de cierre y la franja del almuerzo. La agenda solo ofrece horarios dentro de eso. Vacío: de 09:00 a 20:00 con almuerzo de 13:00 a 14:00.
 - **Se quita el campo «Turno»** del usuario: lo reemplaza su horario de entrada y salida, que es el que manda en la agenda (un doctor sin horario propio atiende el horario completo de la clínica). Migración `20261209_sin_turno`; la columna se conserva en la base con sus datos.
 - **Recordatorio por WhatsApp** en la agenda (vista de día): un botón junto a cada cita abre el chat del paciente con el mensaje ya escrito (fecha, hora y doctor). Lo envía la persona; no se manda nada solo. Aparece si el paciente tiene teléfono y la cita no está cancelada, atendida ni marcada como no asistida.
 

@@ -10,11 +10,11 @@ import {attachSignatures} from './signatures.js';
 export const clinicalRouter=Router();
 export async function saveOdontogram(id:number,pieces:any[],db:DB){if(!Array.isArray(pieces)||pieces.length>52)fail(400,'Odontograma inválido');for(const p of pieces){const number=positiveId(p.numero_pieza);if(![1,2,3,4,5,6,7,8].includes(Math.floor(number/10))||number%10<1||number%10>(number<50?8:5))fail(400,'Pieza dental inválida');const data:any={};for(const f of ['cara_vestibular','cara_palatina','cara_lingual','cara_mesial','cara_distal','cara_oclusal','estado_general_pieza'])if(p[f]!==undefined){if(typeof p[f]!=='string'||p[f].length>50)fail(400,'Estado dental inválido');data[f]=p[f];}const old=(await rows('SELECT id_odontograma FROM odontograma_piezas WHERE id_diagnostico=? AND numero_pieza=? FOR UPDATE',[id,number],db))[0];const keys=Object.keys(data);if(!keys.length)continue;if(old)await exec(`UPDATE odontograma_piezas SET ${keys.map(k=>k+'=?').join(',')} WHERE id_odontograma=?`,[...Object.values(data),old.id_odontograma],db);else await exec(`INSERT INTO odontograma_piezas (id_diagnostico,numero_pieza,${keys.join(',')}) VALUES (?, ?,${keys.map(()=>'?').join(',')})`,[id,number,...Object.values(data)],db);}}
 export const minutes=(time:string)=>Number(time.slice(0,2))*60+Number(time.slice(3,5));
-// Horario de atención de la clínica (Configuración de la clínica). Por defecto, de 08:00 a 20:00 con almuerzo de 13:00 a 14:00.
+// Horario de atención de la clínica (Configuración de la clínica). Por defecto, de 09:00 a 20:00 con almuerzo de 13:00 a 14:00.
 export async function agendaBounds(db:DB){
  const cfg:Record<string,string>=Object.fromEntries((await rows("SELECT clave,valor FROM configuracion_clinica WHERE clave IN ('agenda_inicio','agenda_fin','almuerzo_inicio','almuerzo_fin')",[],db)).map(r=>[r.clave,String(r.valor||'')]));
  const at=(value:string,fallback:string)=>minutes(/^([01]\d|2[0-3]):[0-5]\d$/.test(value)?value:fallback);
- return {abre:at(cfg.agenda_inicio,'08:00'),cierra:at(cfg.agenda_fin,'20:00'),almuerzo:[at(cfg.almuerzo_inicio,'13:00'),at(cfg.almuerzo_fin,'14:00')]};
+ return {abre:at(cfg.agenda_inicio,'09:00'),cierra:at(cfg.agenda_fin,'20:00'),almuerzo:[at(cfg.almuerzo_inicio,'13:00'),at(cfg.almuerzo_fin,'14:00')]};
 }
 export async function slots(doctor:number,date:string,duration:number,exclude:number,db:DB){const user=(await rows("SELECT dias_atencion,hora_entrada,hora_salida FROM usuarios WHERE id_usuario=? AND rol IN ('Doctor','Doctor externo') AND estado='Activo'",[doctor],db))[0]||fail(400,'Selecciona un doctor activo');const {abre,cierra,almuerzo}=await agendaBounds(db);
  // Manda el horario del trabajador (hora de entrada y salida), siempre dentro del horario de la clínica.

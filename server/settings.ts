@@ -13,8 +13,8 @@ const rules:Record<string,{max:number;test?:RegExp;message?:string}>={
  whatsapp:{max:15,test:/^\d{8,15}$/,message:'WhatsApp: solo dígitos con código de país, por ejemplo 51987654321'},
  horario:{max:200},
  limite_egreso:{max:9,test:/^\d{1,6}(\.\d{1,2})?$/,message:'Límite de egreso: un monto en soles, por ejemplo 100 o 150.50'},
- // Horario de atención que usa la agenda para ofrecer horarios (HH:MM). Vacío: 08:00 a 20:00 con almuerzo de 13:00 a 14:00.
- agenda_inicio:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Apertura: usa el formato HH:MM, por ejemplo 08:00'},
+ // Horario de atención que usa la agenda para ofrecer horarios (HH:MM). Vacío: 09:00 a 20:00 con almuerzo de 13:00 a 14:00.
+ agenda_inicio:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Apertura: usa el formato HH:MM, por ejemplo 09:00'},
  agenda_fin:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Cierre: usa el formato HH:MM, por ejemplo 20:00'},
  almuerzo_inicio:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Inicio del almuerzo: usa el formato HH:MM, por ejemplo 13:00'},
  almuerzo_fin:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Fin del almuerzo: usa el formato HH:MM, por ejemplo 14:00'},
