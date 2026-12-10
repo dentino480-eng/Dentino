@@ -6,6 +6,7 @@
 - Las franjas libres tienen un botón «Libre · agendar» que abre la nueva cita con la fecha y la hora ya puestas (`client/Resources.tsx` acepta `fecha` y `hora` al crear).
 - Las citas que quedaron fuera del horario de atención (por ejemplo, agendadas antes de configurarlo) se listan aparte bajo «Fuera del horario de atención», para no esconderlas.
 - `server/clinical.ts`: `GET /api/clinica/agenda/horario` devuelve el horario de la clínica y su almuerzo.
+- **Un administrador también atiende**: aparece en la lista de doctores de la cita, en el filtro de la agenda y en el reporte de rendimiento por doctor, y se le pueden agendar pacientes. Si algún administrador no atiende, basta con no elegirlo.
 
 ## 2026-12-09 — Horario de atención en la agenda y recordatorio de citas
 

@@ -17,7 +17,7 @@ const doctorsSql=`SELECT CONCAT(u.nombre,' ',u.apellido) doctor,u.rol,
  (SELECT COUNT(DISTINCT c.id_paciente) FROM citas c WHERE c.id_doctor=u.id_usuario AND DATE(c.fecha) ${inRange}) pacientes,
  (SELECT COUNT(*) FROM evoluciones e WHERE e.id_doctor=u.id_usuario AND DATE(e.fecha_evolucion) ${inRange}) evoluciones,
  (SELECT COALESCE(SUM(m.monto),0) FROM caja_movimientos m JOIN planes_tratamiento p ON p.id_plan=m.id_plan JOIN diagnosticos d ON d.id_diagnostico=p.id_diagnostico WHERE d.id_doctor=u.id_usuario AND m.tipo_movimiento='Ingreso' AND m.anulado=0 AND DATE(m.fecha_movimiento) ${inRange}) ingresos
- FROM usuarios u WHERE u.rol IN ('Doctor','Doctor externo') AND u.estado='Activo'`;
+ FROM usuarios u WHERE u.rol IN ('Administrador','Doctor','Doctor externo') AND u.estado='Activo'`;
 const money=/monto|importe|costo|ingresos|pagado|descuento|precio/;
 const cell=(key:string,value:unknown)=>{if(value===null||value===undefined||value==='')return '—';if(typeof value==='number'&&money.test(key))return 'S/ '+value.toFixed(2);const text=String(value).replace('T',' ').replace(/\.\d{3}Z?$/,'');const d=/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2})(?::\d{2})?)?$/.exec(text);return d?`${d[3]}/${d[2]}/${d[1]}${d[4]&&d[4]!=='00:00'?' '+d[4]:''}`:text;};
 
