@@ -3,7 +3,7 @@ import {rows,exec,transaction,pool,type DB} from './db.js';
 import {fail,audit} from './resources.js';
 import {enqueueMail} from './mailer.js';
 // Datos de la clínica (comprobantes y página pública) y solicitudes de contacto del formulario público.
-export const settingKeys=['razon_social','ruc','direccion','telefono','correo','whatsapp','horario','mapa_url','limite_egreso'] as const;
+export const settingKeys=['razon_social','ruc','direccion','telefono','correo','whatsapp','horario','mapa_url','limite_egreso','agenda_inicio','agenda_fin','almuerzo_inicio','almuerzo_fin'] as const;
 const rules:Record<string,{max:number;test?:RegExp;message?:string}>={
  razon_social:{max:150},
  ruc:{max:11,test:/^\d{11}$/,message:'El RUC debe tener 11 dígitos'},
@@ -13,6 +13,11 @@ const rules:Record<string,{max:number;test?:RegExp;message?:string}>={
  whatsapp:{max:15,test:/^\d{8,15}$/,message:'WhatsApp: solo dígitos con código de país, por ejemplo 51987654321'},
  horario:{max:200},
  limite_egreso:{max:9,test:/^\d{1,6}(\.\d{1,2})?$/,message:'Límite de egreso: un monto en soles, por ejemplo 100 o 150.50'},
+ // Horario de atención que usa la agenda para ofrecer horarios (HH:MM). Vacío: 08:00 a 20:00 con almuerzo de 13:00 a 14:00.
+ agenda_inicio:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Apertura: usa el formato HH:MM, por ejemplo 08:00'},
+ agenda_fin:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Cierre: usa el formato HH:MM, por ejemplo 20:00'},
+ almuerzo_inicio:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Inicio del almuerzo: usa el formato HH:MM, por ejemplo 13:00'},
+ almuerzo_fin:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Fin del almuerzo: usa el formato HH:MM, por ejemplo 14:00'},
  mapa_url:{max:800,test:/^https:\/\/(www\.google\.com\/maps\/embed|maps\.google\.com\/maps)[A-Za-z0-9%&=._~:/?#@!$'()*+,;-]*$/,message:'Pega solo la URL del mapa (https://www.google.com/maps/embed?...), no el código HTML'}
 };
 export async function loadSettings(db:DB=pool){
@@ -35,6 +40,8 @@ settingsRouter.put('/',async(req,res)=>{
   if(value&&rule.test&&!rule.test.test(value))fail(400,rule.message||'Valor inválido');
   values[key]=value;
  }
+ if(values.agenda_inicio&&values.agenda_fin&&values.agenda_fin<=values.agenda_inicio)fail(400,'La hora de cierre debe ser posterior a la de apertura');
+ if(values.almuerzo_inicio&&values.almuerzo_fin&&values.almuerzo_fin<=values.almuerzo_inicio)fail(400,'El almuerzo debe terminar después de empezar');
  await transaction(async db=>{
   for(const [key,value] of Object.entries(values))await exec('INSERT INTO configuracion_clinica(clave,valor) VALUES (?,?) ON CONFLICT (clave) DO UPDATE SET valor=EXCLUDED.valor',[key,value],db);
   // La página pública lee su contacto de secciones_pagina; se mantiene sincronizado desde este único formulario.

@@ -1,5 +1,16 @@
 # Cambios
 
+## 2026-12-09 — Horario de atención en la agenda y recordatorio de citas
+
+- `server/clinical.ts`: los horarios que ofrece la agenda salen del horario del trabajador (hora de entrada y hora de salida del doctor) y de sus días de atención; si no los tiene configurados se usa su turno. Entre 13:00 y 14:00 no se agenda (almuerzo) y la tarde llega hasta las 20:00.
+- Recordatorio automático: el día anterior a la cita se envía un correo al paciente (una sola vez por cita, solo si tiene correo y el SMTP está configurado). Migración `20261209_recordatorio_citas` (columna `citas.recordatorio_enviado`).
+- `client/Resources.tsx`: al editar una cita ya no sale «Fecha: fecha inválida». La fecha llegaba del servidor con hora y el formulario la enviaba completa.
+- Los campos que apuntan a otro registro (Paciente, Doctor, Categoría…) ya no son una lista larga: se escribe para buscar y el navegador va filtrando las coincidencias. Si dos registros se llaman igual se distinguen con su número («Luciana Torres #42»).
+- En esa búsqueda los pacientes salen con su DNI («Luciana Torres · 70123456»), para encontrarlos por nombre o por documento.
+- **Horario de atención en Configuración de la clínica**: hora de apertura, de cierre y la franja del almuerzo. La agenda solo ofrece horarios dentro de eso. Vacío: de 08:00 a 20:00 con almuerzo de 13:00 a 14:00.
+- **Se quita el campo «Turno»** del usuario: lo reemplaza su horario de entrada y salida, que es el que manda en la agenda (un doctor sin horario propio atiende el horario completo de la clínica). Migración `20261209_sin_turno`; la columna se conserva en la base con sus datos.
+- **Recordatorio por WhatsApp** en la agenda (vista de día): un botón junto a cada cita abre el chat del paciente con el mensaje ya escrito (fecha, hora y doctor). Lo envía la persona; no se manda nada solo. Aparece si el paciente tiene teléfono y la cita no está cancelada, atendida ni marcada como no asistida.
+
 ## 2026-12-02 — Autorización con PIN del administrador y ajustes en celular
 
 - `server/admin-approval.ts`: recepción (y cualquier rol que no sea Administrador) necesita el PIN de firma de un administrador para anular un pago de paciente, dar un descuento en un movimiento de caja, registrar un egreso por encima del límite y archivar un paciente. Sin PIN el servidor responde 428; cada autorización y cada intento fallido quedan en Auditoría. Tras 5 intentos fallidos en 15 minutos se bloquea.

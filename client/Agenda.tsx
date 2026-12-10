@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {ChevronLeft,ChevronRight,Plus} from 'lucide-react';
+import {ChevronLeft,ChevronRight,MessageCircle,Plus} from 'lucide-react';
 import type {Row} from '../shared/modules';
 import {type Option,go,useLoad,Notice,Empty,Loading,Header} from './ui';
 // Agenda en calendario: día, semana (lunes a domingo) o mes, filtrable por doctor (RF-16).
@@ -20,6 +20,10 @@ export function Agenda({canCreate,clinical,doctorView}:{canCreate:boolean;clinic
  const label=mode==='dia'?day.toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):mode==='semana'?first.toLocaleDateString('es-PE',{day:'numeric',month:'short'})+' – '+last.toLocaleDateString('es-PE',{day:'numeric',month:'short',year:'numeric'}):day.toLocaleDateString('es-PE',{month:'long',year:'numeric'});
  const title=label.charAt(0).toUpperCase()+label.slice(1);
  const chip=(c:Row,full=false)=><button type="button" key={c.id_cita} className={'agenda-chip state-'+String(c.estado).toLowerCase().replace(/[^a-z]/g,'')} style={c.color?{borderLeftColor:c.color}:undefined} onClick={()=>open(c)} title={[c.hora,c.paciente,c.doctor,c.motivo,c.estado].filter(Boolean).join(' · ')}><strong>{String(c.hora).slice(0,5)}</strong> {c.paciente}{full&&<small>{doctorView?'':c.doctor+' · '}{c.motivo||'Consulta'} · {c.estado}</small>}</button>;
+ // Recordatorio por WhatsApp: abre el chat con el mensaje ya escrito; lo envía la persona. Solo si el paciente tiene teléfono y la cita sigue en pie.
+ const waLink=(c:Row)=>{const phone=String(c.telefono||'').replace(/\D/g,'');if(!phone||/Cancelada|No asisti|Atendida/.test(String(c.estado)))return'';
+  const cuando=new Date(c.fecha+'T12:00:00').toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long'});
+  return 'https://wa.me/'+(phone.length===9?'51'+phone:phone)+'?text='+encodeURIComponent('Hola '+c.paciente+', te recordamos tu cita del '+cuando+' a las '+String(c.hora).slice(0,5)+' con '+c.doctor+'.');};
  const days:Date[]=[];for(let d=first;iso(d)<=iso(last);d=addDays(d,1))days.push(d);
  return <><Header heading="Agenda clínica" description="Citas por día, semana o mes.">{canCreate&&<button className="button primary" onClick={()=>go('citas?crear=1')}><Plus size={16}/>Nueva cita</button>}</Header>
   <section className="card">
@@ -29,7 +33,7 @@ export function Agenda({canCreate,clinical,doctorView}:{canCreate:boolean;clinic
      {!doctorView&&<select aria-label="Doctor" value={doctor} onChange={e=>setDoctor(e.target.value)}><option value="">Todos los doctores</option>{doctors?.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select>}</div>
    </div>
    <Notice error={error}/>
-   {loading&&!data?<Loading/>:mode==='dia'?(!(byDay.get(iso(day))||[]).length?<Empty>No hay citas este día.</Empty>:<div className="agenda-day">{(byDay.get(iso(day))||[]).map(c=>chip(c,true))}</div>)
+   {loading&&!data?<Loading/>:mode==='dia'?(!(byDay.get(iso(day))||[]).length?<Empty>No hay citas este día.</Empty>:<div className="agenda-day">{(byDay.get(iso(day))||[]).map(c=>{const wa=waLink(c);return <div className="agenda-day-row" key={c.id_cita}>{chip(c,true)}{wa&&<a className="button small" href={wa} target="_blank" rel="noreferrer" title="Recordar la cita por WhatsApp"><MessageCircle size={15}/>Recordar</a>}</div>;})}</div>)
    :<div className={'agenda-grid '+mode}>{weekDays.map(w=><div key={w} className="agenda-weekday">{w}</div>)}{days.map(d=>{const key=iso(d),list=byDay.get(key)||[],outside=mode==='mes'&&d.getMonth()!==day.getMonth(),max=mode==='mes'?3:20;return <div key={key} className={'agenda-cell'+(key===today?' today':'')+(outside?' outside':'')+(list.length?'':' empty')}>
      <button type="button" className="agenda-date" onClick={()=>{setDay(new Date(key+'T12:00:00'));setMode('dia');}} aria-label={'Ver el '+d.toLocaleDateString('es-PE',{day:'numeric',month:'long'})}><span className="agenda-wd">{weekDays[(d.getDay()+6)%7]}</span>{d.getDate()}</button>
      {list.slice(0,max).map(c=>chip(c))}{list.length>max&&<button type="button" className="agenda-more" onClick={()=>{setDay(new Date(key+'T12:00:00'));setMode('dia');}}>+{list.length-max} más</button>}

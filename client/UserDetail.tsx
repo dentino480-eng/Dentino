@@ -65,7 +65,6 @@ export function UserDetail({id}:{id:string}) {
           <div><dt><ShieldCheck size={17}/>N.º de colegiatura (COP)</dt><dd>{user.numero_colegiatura||'No registrado'}</dd></div>
           <div><dt><CalendarDays size={17}/>Días de atención</dt><dd>{user.dias_atencion?String(user.dias_atencion).split(',').join(', '):'Sin días asignados'}</dd></div>
           <div><dt><Clock size={17}/>Horario</dt><dd>{user.hora_entrada&&user.hora_salida?user.hora_entrada+' a '+user.hora_salida:'Sin horario asignado'}</dd></div>
-          <div><dt><Clock size={17}/>Turno</dt><dd>{user.turno||'Sin turno asignado'}</dd></div>
           <div><dt>Estado de la cuenta</dt><dd>{user.estado}</dd></div>
         </dl>
       </section>

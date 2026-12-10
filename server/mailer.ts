@@ -13,10 +13,22 @@ export async function enqueueMail(to:string,subject:string,text:string){
  setTimeout(()=>void processMailQueue(),500).unref();
  return true;
 }
+/** Encola el recordatorio de las citas de mañana (una sola vez por cita, al paciente que tenga correo). */
+export async function queueAppointmentReminders(){
+ const clinic=((await rows("SELECT valor FROM configuracion_clinica WHERE clave='razon_social'"))[0]||{}).valor||'Dentino';
+ const due=await rows("SELECT c.id_cita,c.hora,c.motivo,p.nombre,p.correo,CONCAT(u.nombre,' ',u.apellido) doctor FROM citas c JOIN pacientes p ON p.id_paciente=c.id_paciente JOIN usuarios u ON u.id_usuario=c.id_doctor WHERE c.recordatorio_enviado IS NULL AND DATE(c.fecha)=DATE_ADD(CURRENT_DATE,INTERVAL 1 DAY) AND c.estado NOT IN ('Cancelada','No asistió','Atendida') LIMIT 100");
+ for(const cita of due){
+  const texto=[`Hola ${cita.nombre}:`,'',`Te recordamos tu cita de mañana a las ${String(cita.hora).slice(0,5)} con ${cita.doctor}.`,cita.motivo?'Motivo: '+cita.motivo:'','','Si no puedes asistir, avísanos para reprogramarla.','',clinic].join('\n');
+  await enqueueMail(String(cita.correo||''),'Recordatorio de tu cita en '+clinic,texto);
+  // Se marca aunque el paciente no tenga correo: el recordatorio ya se procesó y no debe repetirse.
+  await exec('UPDATE citas SET recordatorio_enviado=CURRENT_TIMESTAMP WHERE id_cita=?',[cita.id_cita]);
+ }
+}
 let sending=false;
 export async function processMailQueue(){
  if(sending||!mailConfigured())return;sending=true;
  try{
+  await queueAppointmentReminders();
   const due=await rows("SELECT id_correo,destinatario,asunto,cuerpo,intentos FROM cola_correos WHERE estado='Pendiente' AND proximo_intento<=CURRENT_TIMESTAMP ORDER BY id_correo LIMIT 10");
   for(const mail of due){
    try{

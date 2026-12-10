@@ -15,6 +15,13 @@ const migrations:{version:string;sql:string[]}[]=[
   "DELETE FROM dentino_columns WHERE \"TABLE_NAME\"='usuarios' AND \"COLUMN_NAME\" IN ('numero_colegiatura','dias_atencion','hora_entrada','hora_salida')",
   "INSERT INTO dentino_columns VALUES ('usuarios','numero_colegiatura',18,'varchar','varchar(10)','YES',NULL,'',10),('usuarios','dias_atencion',19,'varchar','varchar(40)','YES',NULL,'',40),('usuarios','hora_entrada',20,'varchar','varchar(5)','YES',NULL,'',5),('usuarios','hora_salida',21,'varchar','varchar(5)','YES',NULL,'',5)",
  ]},
+ // Recordatorio de cita por correo: marca el momento en que se encoló, para no repetirlo.
+ {version:'20261209_recordatorio_citas',sql:['ALTER TABLE citas ADD COLUMN IF NOT EXISTS recordatorio_enviado timestamp']},
+ // El turno (Mañana/Tarde/Noche) lo reemplaza el horario de atención del trabajador: se deja de pedir y de mostrar.
+ {version:'20261209_sin_turno',sql:[
+  'ALTER TABLE usuarios ALTER COLUMN turno DROP NOT NULL',
+  `DELETE FROM dentino_columns WHERE "TABLE_NAME"='usuarios' AND "COLUMN_NAME"='turno'`,
+ ]},
 ];
 export async function migrate(){
  const present=await rows("SELECT to_regclass('dentino_migrations') t");
