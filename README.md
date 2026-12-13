@@ -113,6 +113,8 @@ Cada caja vence a las 12 horas desde `fecha_apertura`, no a medianoche. El servi
 
 **Cierre manual (Administrador y Recepcionista):** en **Caja → Cerrar caja** se escribe el efectivo contado en el cajón y se confirma. La caja pasa a Cerrada con la fecha real, el saldo calculado, el efectivo contado y la diferencia frente al efectivo esperado (apertura + ingresos en efectivo − egresos en efectivo; tarjeta y transferencia no están en el cajón). Queda en la auditoría y no se puede reabrir: el siguiente cobro abre una caja nueva. La hora de vencimiento vive en una sola constante, `CASH_HOURS` en `shared/cash-core.ts`.
 
+Un **egreso en efectivo** no puede dejar el cajón en negativo: si supera el efectivo disponible (apertura + ingresos en efectivo − egresos en efectivo) el servidor lo rechaza, igual que un pago al personal en efectivo. Los egresos por otros métodos no tienen ese límite.
+
 La comprobación periódica requiere Node.js ejecutándose. Si el servidor estuvo apagado, al iniciar procesa los vencimientos pendientes. La interfaz de Caja se actualiza cada minuto. Las migraciones agregan únicamente columnas y relaciones; los registros anteriores permanecen intactos.
 
 ## Simulación de impresión de boletas y facturas

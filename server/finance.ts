@@ -36,6 +36,9 @@ financeRouter.post('/movimiento',async(req,res)=>{const {tipo_movimiento,metodo_
   // automaticCash serializa los movimientos; la lectura con bloqueo ve un envío idéntico ya confirmado.
   const previous=(await rows('SELECT tipo_movimiento,id_categoria_mov,monto,descuento,metodo_pago,descripcion,id_plan FROM caja_movimientos WHERE clave_pago=? FOR UPDATE',[clave_pago],db))[0];
   if(previous){if(previous.id_plan!=null||previous.tipo_movimiento!==tipo_movimiento||Number(previous.monto)!==net||Number(previous.descuento)!==discount||previous.metodo_pago!==metodo_pago||previous.descripcion!==descripcion.trim()||(previous.id_categoria_mov??null)!==category)fail(409,'La operación ya se utilizó para un movimiento diferente');return true;}
+  // Un egreso en efectivo no puede dejar el cajón en negativo (la misma regla que ya cumplen los pagos al personal).
+  if(tipo_movimiento==='Egreso'&&metodo_pago==='Efectivo'){const {efectivo_disponible}=await calcularResumenCaja({id_cierre:caja.id_cierre},db,{bloquear:true});
+   if(Math.round(net*100)>Math.round(efectivo_disponible*100))fail(409,`El egreso en efectivo (S/ ${net.toFixed(2)}) supera el efectivo disponible en caja (S/ ${efectivo_disponible.toFixed(2)}).`);}
   const result=await exec('INSERT INTO caja_movimientos(id_cierre,tipo_movimiento,id_categoria_mov,monto,descuento,metodo_pago,descripcion,clave_pago) VALUES (?,?,?,?,?,?,?,?)',[caja.id_cierre,tipo_movimiento,category,net,discount,metodo_pago,descripcion.trim(),clave_pago],db);await audit(req,'caja',result.insertId,'movimiento',db);return false;});
  res.status(repeated?200:201).json({ok:true,repetido:repeated});});
 // Cierre manual (Administrador y Recepcionista, que cierra su turno): se cuenta el efectivo y la caja queda cerrada; el siguiente movimiento abre otra.

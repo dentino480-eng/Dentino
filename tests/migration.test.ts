@@ -76,10 +76,17 @@ test('Flujos de Dentino sobre una base aislada: auth, permisos, clínica, caja, 
   const manual=await admin('/api/caja/cerrar','POST',{monto_cierre_real:45});assert.equal(manual.status,200,JSON.stringify(manual.data));assert.equal(manual.data.id_cierre,rolled.data.active.id_cierre);assert.equal(manual.data.efectivo_esperado,50);assert.equal(manual.data.diferencia,-5);
   const manualCash=(await admin('/api/caja/'+rolled.data.active.id_cierre+'/detalle')).data.caja;assert.equal(manualCash.estado,'Cerrada');assert.equal(Number(manualCash.cierre_automatico),0);assert.equal(Number(manualCash.monto_cierre_real),45);assert.equal(Number(manualCash.diferencia),-5);
   assert.equal((await admin('/api/caja/cerrar','POST',{monto_cierre_real:-1})).status,400);
+  // Un egreso en efectivo no puede dejar el cajón en negativo: la caja recién abierta no tiene efectivo.
+  assert.equal((await admin('/api/caja/movimiento','POST',{subtotal:10,descuento_tipo:'ninguno',tipo_movimiento:'Egreso',metodo_pago:'Efectivo',descripcion:'Egreso sin efectivo en caja',clave_pago:'00000000-0000-4000-8000-000000000073'})).status,409);
+  assert.equal((await admin('/api/caja/movimiento','POST',{subtotal:10,descuento_tipo:'ninguno',tipo_movimiento:'Egreso',metodo_pago:'Transferencia',descripcion:'Egreso por transferencia',clave_pago:'00000000-0000-4000-8000-000000000074'})).status,201);
+  // Con efectivo en el cajón sí pasa, y solo hasta donde alcanza.
+  assert.equal((await admin('/api/caja/movimiento','POST',{subtotal:50,descuento_tipo:'ninguno',tipo_movimiento:'Ingreso',metodo_pago:'Efectivo',descripcion:'Cobro en efectivo',clave_pago:'00000000-0000-4000-8000-000000000075'})).status,201);
+  assert.equal((await admin('/api/caja/movimiento','POST',{subtotal:30,descuento_tipo:'ninguno',tipo_movimiento:'Egreso',metodo_pago:'Efectivo',descripcion:'Compra con efectivo',clave_pago:'00000000-0000-4000-8000-000000000076'})).status,201);
+  assert.equal((await admin('/api/caja/movimiento','POST',{subtotal:30,descuento_tipo:'ninguno',tipo_movimiento:'Egreso',metodo_pago:'Efectivo',descripcion:'Segunda compra con efectivo',clave_pago:'00000000-0000-4000-8000-000000000077'})).status,409);
   assert.equal((await admin('/api/caja/pacientes/'+patientId+'/pagos','POST',payment)).status,200);
   assert.equal((await admin('/api/reportes/pacientes?format=xlsx')).status,200);assert.equal((await admin('/api/clinica/pacientes/'+patientId+'/historial')).data.planes.length,2);
   const receptionist=client();await receptionist('/api/auth/me');assert.equal((await receptionist('/api/auth/login','POST',{correo:'recepcion@validation.local',contrasena:password})).status,200);assert.equal((await receptionist('/api/caja')).status,200);assert.equal((await receptionist('/api/recursos/usuarios')).status,403);assert.equal((await receptionist('/api/opciones/usuarios')).status,200);
-  const byReception=await receptionist('/api/caja/cerrar','POST',{monto_cierre_real:0});assert.equal(byReception.status,200,JSON.stringify(byReception.data));assert.equal(byReception.data.diferencia,0);assert.equal((await receptionist('/api/caja/'+cash.data.active.id_cierre+'/detalle')).status,403);assert.equal((await client()('/api/caja/'+cash.data.active.id_cierre+'/detalle')).status,401);
+  const efectivoEnCaja=(await receptionist('/api/caja')).data.resumen.efectivo_disponible;const byReception=await receptionist('/api/caja/cerrar','POST',{monto_cierre_real:efectivoEnCaja});assert.equal(byReception.status,200,JSON.stringify(byReception.data));assert.equal(byReception.data.efectivo_esperado,efectivoEnCaja);assert.equal(byReception.data.diferencia,0);assert.equal((await receptionist('/api/caja/'+cash.data.active.id_cierre+'/detalle')).status,403);assert.equal((await client()('/api/caja/'+cash.data.active.id_cierre+'/detalle')).status,401);
   // La Recepcionista cobra: ve el estado de cuenta y, al reenviar un pago ya registrado (misma clave), no se duplica.
   assert.equal((await receptionist('/api/caja/pacientes/'+patientId+'/cuenta')).status,200);const resent=await receptionist('/api/caja/pacientes/'+patientId+'/pagos','POST',payment);assert.equal(resent.status,200);assert.equal(resent.data.repetido,true);
   assert.equal((await receptionist('/api/recursos/usuarios/2')).status,403);assert.equal((await client()('/api/recursos/usuarios/2')).status,401);
@@ -125,7 +132,7 @@ test('Flujos de Dentino sobre una base aislada: auth, permisos, clínica, caja, 
   assert.equal((await receptionist(voidUrl,'POST',{motivo:'Pago registrado por error'},{'X-Admin-Pin':'2468'})).status,200);
   const approvals=(await admin('/api/recursos/auditoria?search=autoriz')).data;assert.ok(JSON.stringify(approvals).includes('anular_pago'));
   // Descuentos y egresos sobre el límite (S/ 100 por defecto) también piden el PIN; un egreso pequeño, no.
-  const move=(n:number,extra:any)=>({tipo_movimiento:'Egreso',metodo_pago:'Efectivo',descripcion:'Prueba de autorización',clave_pago:'00000000-0000-4000-8000-0000000003'+String(n).padStart(2,'0'),...extra});
+  const move=(n:number,extra:any)=>({tipo_movimiento:'Egreso',metodo_pago:'Transferencia',descripcion:'Prueba de autorización',clave_pago:'00000000-0000-4000-8000-0000000003'+String(n).padStart(2,'0'),...extra});
   assert.equal((await receptionist('/api/caja/movimiento','POST',move(1,{subtotal:'40'}))).status,201);
   assert.equal((await receptionist('/api/caja/movimiento','POST',move(2,{subtotal:'250'}))).status,428);
   assert.equal((await receptionist('/api/caja/movimiento','POST',move(2,{subtotal:'250'}),{'X-Admin-Pin':'2468'})).status,201);
@@ -275,7 +282,7 @@ assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.i
     assert.equal((await voiding).status,409);
    }finally{await raceTx.end();}
    // M-07: un movimiento manual repetido (doble clic o reintento con la misma clave) se registra una sola vez.
-   const manual={subtotal:12,descuento_tipo:'ninguno',tipo_movimiento:'Egreso',metodo_pago:'Efectivo',descripcion:'Compra de insumos (validación)',clave_pago:'00000000-0000-4000-8000-000000000071'};
+   const manual={subtotal:12,descuento_tipo:'ninguno',tipo_movimiento:'Egreso',metodo_pago:'Transferencia',descripcion:'Compra de insumos (validación)',clave_pago:'00000000-0000-4000-8000-000000000071'};
    const manualTwice=await Promise.all([admin('/api/caja/movimiento','POST',manual),admin('/api/caja/movimiento','POST',manual)]);assert.deepEqual(manualTwice.map(r=>r.status).sort(),[200,201]);
    const [manualRows]:any=await db.query('SELECT COUNT(*) n FROM caja_movimientos WHERE descripcion=?',[manual.descripcion]);assert.equal(Number(manualRows[0].n),1);
    assert.equal((await admin('/api/caja/movimiento','POST',{...manual,subtotal:13})).status,409);
