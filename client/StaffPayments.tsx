@@ -49,7 +49,9 @@ export function StaffPayments(){
 function NewPayment({employees,cash,onSaved}:{employees:Row[];cash:Row|null;onSaved:(id:number)=>void}){
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[method,setMethod]=useState('Efectivo'),[amount,setAmount]=useState('');
  const inFlight=useRef(false),attempt=useRef<string|null>(null);
- const overCash=method==='Efectivo'&&cash?.caja&&Number(amount)>Number(cash.efectivo_disponible);
+ // Con el cajón en cero o en negativo no pasa ningún pago en efectivo, haya monto escrito o no.
+ const noCash=method==='Efectivo'&&cash?.caja&&Number(cash.efectivo_disponible)<=0;
+ const overCash=method==='Efectivo'&&cash?.caja&&Number(amount)>0&&Number(amount)>Number(cash.efectivo_disponible);
  // Una clave por intento: un reintento tras un error de red no duplica el pago.
  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(inFlight.current)return;inFlight.current=true;const form=e.currentTarget;setBusy(true);setError('');
   try{attempt.current??=crypto.randomUUID();const body=Object.fromEntries(new FormData(form));const r=await api<Row>('/caja/personal','POST',{...body,monto:Number(body.monto),clave:attempt.current});attempt.current=null;form.reset();setAmount('');setMethod('Efectivo');onSaved(r.id_pago_personal);}
@@ -64,7 +66,7 @@ function NewPayment({employees,cash,onSaved}:{employees:Row[];cash:Row|null;onSa
    <label>Método de pago<select name="metodo_pago" value={method} onChange={e=>setMethod(e.target.value)}>{PAYMENT_METHODS.map(m=><option key={m}>{m}</option>)}</select></label>
    <label className="span-2">Observaciones<textarea name="observaciones" maxLength={2000} rows={2}/></label>
   </div>
-  <p id="staff-cash-hint" className={overCash?'notice':'muted'} role={overCash?'alert':undefined}>{method==='Efectivo'?cash?.caja?`Efectivo disponible en caja: ${money(cash.efectivo_disponible)}.${overCash?' El monto lo supera: el pago se rechazará.':''}`:'Sin caja abierta.':'Los pagos por '+method+' no se limitan al efectivo de la caja.'}</p>
+  <p id="staff-cash-hint" className={overCash||noCash?'notice':'muted'} role={overCash||noCash?'alert':undefined}>{method==='Efectivo'?cash?.caja?`Efectivo disponible en caja: ${money(cash.efectivo_disponible)}.${noCash?' No alcanza para ningún pago en efectivo: usa otro método o registra antes el efectivo que falta.':overCash?' El monto lo supera: el pago se rechazará.':''}`:'Sin caja abierta.':'Los pagos por '+method+' no se limitan al efectivo de la caja.'}</p>
   <Notice error={error}/>
   <div className="form-footer"><button className="button primary" disabled={busy||!cash?.caja}>{busy?'Registrando…':'Registrar pago y emitir recibo'}</button></div></form>
  </section>;
