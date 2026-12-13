@@ -2,7 +2,7 @@
 
 ## 2026-12-12 — Caja: cierre manual, vencimiento a 12 horas y citas con nombre
 
-- **Cerrar caja a mano** (Administrador y Recepcionista): `POST /api/caja/cerrar` con el efectivo contado. Guarda saldo calculado, efectivo contado y diferencia frente al efectivo esperado, marca el cierre como manual y lo deja en la auditoría. El siguiente cobro abre una caja nueva; no se puede reabrir.
+- **Cerrar caja a mano** (Administrador y Recepcionista): `POST /api/caja/cerrar` con el efectivo contado. Guarda saldo calculado, efectivo contado y diferencia frente al efectivo esperado, marca el cierre como manual y lo deja en la auditoría. Al cerrar se ven los tres números: el efectivo esperado (lo que se cuenta), lo cobrado por Yape, Plin, tarjeta o transferencia (que no está en el cajón) y el saldo total. El siguiente cobro abre una caja nueva; no se puede reabrir.
 - **La caja vence a las 12 horas**, no a las 24 (`CASH_HOURS` en `shared/cash-core.ts`, usado por el cierre automático y por la regla de efectivo de los pagos al personal).
 - El detalle de una caja muestra el **efectivo esperado**, para que la diferencia del arqueo se entienda.
 - **Las citas se titulan con el paciente** en el listado; la fecha y la hora pasan al subtítulo.
