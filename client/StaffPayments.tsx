@@ -24,7 +24,7 @@ export function StaffPayments(){
  return <>
   <Header heading="Pagos al personal" description="Sueldos, adelantos, bonos y comisiones. Cada pago sale de la caja abierta y genera su recibo."/>
   <div className="cash-stats">
-   <section className="card stat"><span>Efectivo disponible en caja</span><strong>{cash?.caja?money(cash.efectivo_disponible):'—'}</strong><small className="muted">{cash?.caja?'Caja #'+cash.caja.id_cierre+' abierta':'No hay caja abierta'}</small></section>
+   <section className="card stat"><span>Efectivo disponible en caja</span><strong>{cash?.caja?money(cash.efectivo_disponible):'—'}</strong><small className="muted">{cash?.caja?`Caja #${cash.caja.id_cierre} abierta · Saldo ${money(cash.saldo)} · Cobrado por otros medios ${money(Number(cash.saldo)-Number(cash.efectivo_disponible))}`:'No hay caja abierta'}</small></section>
    <section className="card stat lavender"><span>Pagado en el período{person?' · '+person.nombre:''}</span><strong>{money(data?.totales.total)}</strong><small className="muted">{data?`${data.totales.cantidad} pago(s) vigente(s)${data.totales.anulados?` · ${data.totales.anulados} anulado(s)`:''}`:''}</small></section>
    <section className="card stat"><span>Por concepto</span>{data&&Object.keys(data.totales.por_concepto).length?<dl className="concept-totals">{Object.entries(data.totales.por_concepto).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{money(v)}</dd></div>)}</dl>:<small className="muted">Sin pagos en el período</small>}</section>
   </div>
