@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {rows,exec,transaction,pool,type DB} from './db.js';
 import {fail,positiveId} from './resources.js';
 import {closeExpiredCashes} from './automatic-cash.js';
+import {CASH_HOURS} from '../shared/cash-core.js';
 import {calcularResumenCaja,validDate} from './cash-summary.js';
 import {emitirComprobante} from './receipts.js';
 import {loadSettings} from './settings.js';
@@ -120,7 +121,7 @@ export const staffPaymentsRouter=Router();
 const actorOf=(req:import('express').Request):Actor=>({id_usuario:req.session.user!.id_usuario,ip:req.ip||null});
 staffPaymentsRouter.get('/empleados',async(_req,res)=>{res.json(await rows("SELECT id_usuario,nombre,apellido,rol,estado FROM usuarios ORDER BY estado='Activo' DESC,nombre,apellido"));});
 staffPaymentsRouter.get('/caja',async(_req,res)=>{
- const caja=(await rows("SELECT id_cierre,fecha_apertura FROM caja_cierres WHERE estado='Abierta' AND DATE_ADD(fecha_apertura,INTERVAL 24 HOUR)>CURRENT_TIMESTAMP(3) ORDER BY id_cierre DESC LIMIT 1"))[0];
+ const caja=(await rows(`SELECT id_cierre,fecha_apertura FROM caja_cierres WHERE estado='Abierta' AND DATE_ADD(fecha_apertura,INTERVAL ${CASH_HOURS} HOUR)>CURRENT_TIMESTAMP(3) ORDER BY id_cierre DESC LIMIT 1`))[0];
  if(!caja){res.json({caja:null});return;}
  const resumen=await calcularResumenCaja({id_cierre:caja.id_cierre});
  res.json({caja,saldo:resumen.saldo,efectivo_disponible:resumen.efectivo_disponible});

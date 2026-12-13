@@ -1,5 +1,7 @@
 import {sortMethods} from './payment-methods.js';
 // Parte pura del cálculo de caja (sin base de datos): la usan el servicio del servidor y las pruebas.
+/** Horas que dura una caja abierta antes de cerrarse sola. */
+export const CASH_HOURS=12;
 export type FiltroCaja={id_cierre:number}|{desde:string;hasta:string};
 export type MovimientoCaja={id_movimiento:number;id_cierre:number;tipo:'Ingreso'|'Egreso';fecha:string;hora:string;metodo:string;metodo_original:string;monto:number;descuento:number;paciente:string|null;categoria:string|null;descripcion:string|null;servicio:string|null};
 export type PorMetodo=Record<string,number>;

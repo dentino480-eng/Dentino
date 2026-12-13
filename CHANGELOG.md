@@ -1,5 +1,13 @@
 # Cambios
 
+## 2026-12-12 — Caja: cierre manual, vencimiento a 12 horas y citas con nombre
+
+- **Cerrar caja a mano** (Administrador y Recepcionista): `POST /api/caja/cerrar` con el efectivo contado. Guarda saldo calculado, efectivo contado y diferencia frente al efectivo esperado, marca el cierre como manual y lo deja en la auditoría. El siguiente cobro abre una caja nueva; no se puede reabrir.
+- **La caja vence a las 12 horas**, no a las 24 (`CASH_HOURS` en `shared/cash-core.ts`, usado por el cierre automático y por la regla de efectivo de los pagos al personal).
+- El detalle de una caja muestra el **efectivo esperado**, para que la diferencia del arqueo se entienda.
+- **Las citas se titulan con el paciente** en el listado; la fecha y la hora pasan al subtítulo.
+- **Configuración en el teléfono**: los bloques de la página pública se pliegan (solo la Portada abierta), la barra superior deja de ser translúcida (el texto ya no se ve a través al desplazar), la página reserva el alto de la barra inferior para que no tape el botón de guardar y los botones de formulario llegan a 44 px de alto.
+
 ## 2026-12-09 — Citas: borrado, días cerrados, cierre automático y búsqueda sin límite
 
 - **Eliminar una cita** (solo Administrador): `DELETE /api/recursos/citas/:id/definitivo`, con botón propio en el listado y aviso de que no se puede deshacer. Cancelar sigue siendo lo normal: conserva el registro y libera el horario. Queda en la auditoría.

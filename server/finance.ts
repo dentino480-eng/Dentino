@@ -9,9 +9,9 @@ import {calcularResumenCaja} from './cash-summary.js';
 import {isPaymentMethod} from '../shared/payment-methods.js';
 import {staffPaymentsRouter} from './staff-payments.js';
 export const financeRouter=Router();
-// Administrador: toda la caja. Recepcionista: caja del día, movimientos manuales, estado de cuenta y pagos de pacientes
+// Administrador: toda la caja. Recepcionista: caja del día, movimientos manuales, cierre de caja, estado de cuenta y pagos de pacientes
 // (anular pagos, dar descuentos y egresos sobre el límite piden el PIN de un administrador; no ve el historial ni el detalle de cajas anteriores).
-const cashierPath=(req:import('express').Request)=>(req.method==='GET'&&req.path==='/')||(req.method==='POST'&&req.path==='/movimiento')||/^\/pacientes\/\d+\/(cuenta|pagos)\/?$/.test(req.path)||(req.method==='POST'&&/^\/pacientes\/\d+\/pagos\/\d+\/anular\/?$/.test(req.path));
+const cashierPath=(req:import('express').Request)=>(req.method==='GET'&&req.path==='/')||(req.method==='POST'&&['/movimiento','/cerrar'].includes(req.path))||/^\/pacientes\/\d+\/(cuenta|pagos)\/?$/.test(req.path)||(req.method==='POST'&&/^\/pacientes\/\d+\/pagos\/\d+\/anular\/?$/.test(req.path));
 financeRouter.use((req,_res,next)=>{const rol=req.session.user!.rol;if(rol!=='Administrador'&&!(rol==='Recepcionista'&&cashierPath(req)))fail(403,'Tu rol no tiene acceso a esta operación de caja');next();});
 financeRouter.use('/pacientes',paymentsRouter);
 financeRouter.use('/personal',staffPaymentsRouter);
@@ -38,3 +38,14 @@ financeRouter.post('/movimiento',async(req,res)=>{const {tipo_movimiento,metodo_
   if(previous){if(previous.id_plan!=null||previous.tipo_movimiento!==tipo_movimiento||Number(previous.monto)!==net||Number(previous.descuento)!==discount||previous.metodo_pago!==metodo_pago||previous.descripcion!==descripcion.trim()||(previous.id_categoria_mov??null)!==category)fail(409,'La operación ya se utilizó para un movimiento diferente');return true;}
   const result=await exec('INSERT INTO caja_movimientos(id_cierre,tipo_movimiento,id_categoria_mov,monto,descuento,metodo_pago,descripcion,clave_pago) VALUES (?,?,?,?,?,?,?,?)',[caja.id_cierre,tipo_movimiento,category,net,discount,metodo_pago,descripcion.trim(),clave_pago],db);await audit(req,'caja',result.insertId,'movimiento',db);return false;});
  res.status(repeated?200:201).json({ok:true,repetido:repeated});});
+// Cierre manual (Administrador y Recepcionista, que cierra su turno): se cuenta el efectivo y la caja queda cerrada; el siguiente movimiento abre otra.
+// La diferencia compara lo contado con el efectivo esperado, no con el saldo total (tarjeta y transferencia no están en el cajón).
+financeRouter.post('/cerrar',async(req,res)=>{const real=money(req.body.monto_cierre_real);
+ res.json(await transaction(async db=>{
+  const caja=(await rows("SELECT id_cierre FROM caja_cierres WHERE estado='Abierta' ORDER BY id_cierre DESC LIMIT 1 FOR UPDATE",[],db))[0]||fail(409,'No hay ninguna caja abierta para cerrar');
+  const resumen=await calcularResumenCaja({id_cierre:caja.id_cierre},db,{bloquear:true});
+  const diferencia=Math.round((real-resumen.efectivo_disponible)*100)/100;
+  await exec("UPDATE caja_cierres SET estado='Cerrada',fecha_cierre=CURRENT_TIMESTAMP,monto_cierre_calculado=?,monto_cierre_real=?,diferencia=?,cierre_automatico=0 WHERE id_cierre=?",[resumen.saldo,real,diferencia,caja.id_cierre],db);
+  await audit(req,'caja',caja.id_cierre,'cierre',db);
+  return {id_cierre:caja.id_cierre,saldo:resumen.saldo,efectivo_esperado:resumen.efectivo_disponible,monto_cierre_real:real,diferencia};
+ }));});

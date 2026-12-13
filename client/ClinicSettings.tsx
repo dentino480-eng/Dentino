@@ -32,10 +32,11 @@ function PublicContent(){
   <p className="muted">Portada y servicios de «Lo que hacemos por tu sonrisa». Deja vacío el título de un servicio para ocultarlo. Para elegir los tratamientos destacados, marca «Mostrar en la página pública» en Categorías de tratamientos.</p>
   {error&&<div className="notice" role="alert"><AlertCircle size={16}/>{error}</div>}
   {saved&&<div className="success" role="status"><Check size={16}/>Página pública actualizada.</div>}
-  {blocks.map((b,i)=><fieldset key={b.clave} className="public-block"><legend>{b.clave==='hero_titulo'?'Portada':'Servicio '+i}</legend><div className="form-grid">
+  {/* Cada bloque se pliega: en un teléfono, siete bloques abiertos son una pantalla interminable. */}
+  {blocks.map((b,i)=><details key={b.clave} className="public-block" open={i===0}><summary>{b.clave==='hero_titulo'?'Portada':'Servicio '+i}<span>{b.titulo||'Sin título · oculto'}</span></summary><div className="form-grid">
    <label>Título<input value={b.titulo} maxLength={120} required={b.clave==='hero_titulo'} onChange={e=>update(b.clave,'titulo',e.target.value)}/></label>
-   <label>{b.clave==='hero_titulo'?'Frase de presentación':'Descripción'}<textarea value={b.contenido} maxLength={400} rows={2} onChange={e=>update(b.clave,'contenido',e.target.value)}/></label>
-  </div></fieldset>)}
+   <label>{b.clave==='hero_titulo'?'Frase de presentación':'Descripción'}<textarea value={b.contenido} maxLength={400} rows={3} onChange={e=>update(b.clave,'contenido',e.target.value)}/></label>
+  </div></details>)}
   <div className="form-footer"><button className="button primary" disabled={busy||!blocks.length}>{busy?'Guardando…':'Guardar página pública'}</button></div>
  </form>;
 }
