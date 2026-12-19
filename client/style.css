@@ -174,7 +174,7 @@
 .agenda-nav{display:flex;align-items:center;gap:8px;min-width:0}
 .agenda-nav h2{margin:0 0 0 6px;font-size:16px}
 .agenda-filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.agenda-filters select{min-width:180px}
+.agenda-filters select{width:auto;min-width:180px;max-width:240px;min-height:38px;margin:0}
 .segmented{display:inline-flex;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--c-action-soft)}
 .segmented button{padding:7px 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:12px;font-weight:600;color:var(--c-text-muted);cursor:pointer}
 .segmented button.active{background:var(--c-surface);color:var(--c-action);box-shadow:0 1px 3px #1E242714}
@@ -211,7 +211,7 @@
 .mail-failed li{margin-top:3px}
 .agenda-day .agenda-chip{padding:10px 12px;font-size:13px;white-space:normal}
 .agenda-count{margin:14px 0 0;font-size:12px}
-@media (width<=760px){.agenda-grid{grid-template-columns:1fr}.agenda-weekday{display:none}.agenda-grid.semana .agenda-cell,.agenda-cell{min-height:0}.agenda-cell.outside{display:none}.agenda-wd{display:inline}.agenda-filters,.agenda-filters select{width:100%}}
+@media (width<=760px){.agenda-grid{grid-template-columns:1fr}.agenda-weekday{display:none}.agenda-grid.semana .agenda-cell,.agenda-cell{min-height:0}.agenda-cell.outside{display:none}.agenda-wd{display:inline}.agenda-filters,.agenda-filters select{width:100%;max-width:none}}
 @media (width<=760px){.agenda-grid .agenda-cell.empty:not(.today){display:none}}
 
 /* Inicio: lista de citas dentro de la tarjeta Bento */
