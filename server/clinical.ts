@@ -3,7 +3,7 @@ import {serviceBalances} from './service-balances.js';
 export async function validateServicePayments(id:number,db:DB){const plan=(await rows('SELECT descuento_aplicado FROM planes_tratamiento WHERE id_plan=?',[id],db))[0];if(!plan)return;const details=await rows('SELECT id_detalle_plan,costo_unitario FROM planes_tratamiento_detalle WHERE id_plan=?',[id],db);const payments=await rows('SELECT id_detalle_plan,monto FROM caja_movimientos WHERE id_plan=? AND tipo_movimiento="Ingreso" AND anulado=0',[id],db);if(serviceBalances(details,payments,Number(plan.descuento_aplicado)).some(s=>s.pagado_servicio>s.total_servicio))fail(409,'El importe del servicio no puede quedar por debajo de lo ya pagado');}
 import {rows,exec,transaction,type DB} from './db.js';
 import {fail,positiveId,audit,clean,insert,atiendeCitas} from './resources.js';
-import {modules as moduleList,diasSemana} from '../shared/modules.js';
+import {modules as moduleList,diasSemana,addMonths} from '../shared/modules.js';
 import {patientAccess,assertAccess} from './access.js';
 import {loadVersions,ensureBaseline,snapshotVersion,changedPieces} from './odontogram.js';
 import {attachSignatures} from './signatures.js';
@@ -21,6 +21,17 @@ export async function slots(doctor:number,date:string,duration:number,exclude:nu
  const start=Math.max(user.hora_entrada?minutes(user.hora_entrada):abre,abre),end=Math.min(user.hora_salida?minutes(user.hora_salida):cierra,cierra);
  if(user.dias_atencion&&!String(user.dias_atencion).split(',').includes(diasSemana[(new Date(date+'T12:00:00').getDay()+6)%7]))return [];const appointments=await rows("SELECT c.hora,COALESCE(cat.duracion_minutos,30) duration FROM citas c LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE c.id_doctor=? AND DATE(c.fecha)=? AND c.id_cita<>? AND c.estado NOT IN ('Cancelada','No asistió')",[doctor,date,exclude],db);const result=[];for(let n=start;n+duration<=end;n+=15){if(n<almuerzo[1]&&n+duration>almuerzo[0])continue;const available=!appointments.some(c=>n<minutes(c.hora)+c.duration&&n+duration>minutes(c.hora));result.push({hora:String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'),disponible:available});}return result;}
 export async function validateAppointment(data:any,id:number,db:DB){await rows('SELECT id_usuario FROM usuarios WHERE id_usuario=? FOR UPDATE',[data.id_doctor],db);const cat=data.id_categoria_cita?(await rows('SELECT duracion_minutos FROM categorias_citas WHERE id_categoria=?',[data.id_categoria_cita],db))[0]:null;const duration=Number(cat?.duracion_minutos||30);const available=await slots(positiveId(data.id_doctor),String(data.fecha).slice(0,10),duration,id,db);const hour=String(data.hora??'').slice(0,5);if(!['Cancelada','No asistió'].includes(data.estado)&&!available.some(s=>s.hora===hour&&s.disponible))fail(409,'El horario está ocupado o fuera del turno del doctor');}
+// Citas periódicas (ortodoncia cada mes, limpieza cada 3 o 6 meses): copia la cita ya creada en los meses siguientes, misma hora y doctor.
+// Las fechas en que el horario está ocupado o el doctor no atiende no se agendan y se devuelven para avisar.
+export async function repeatAppointment(req:any,data:any,meses:unknown,veces:unknown,db:DB){
+ const every=Number(meses),times=Number(veces);if(!every)return [];
+ if(![1,3,6].includes(every)||!Number.isInteger(times)||times<2||times>12)fail(400,'Repetición inválida: cada 1, 3 o 6 meses, de 2 a 12 citas');
+ const omitidas:string[]=[];
+ for(let k=1;k<times;k++){const cita={...data,fecha:addMonths(String(data.fecha).slice(0,10),k*every)};
+  try{await validateAppointment(cita,0,db);}catch{omitidas.push(cita.fecha);continue;}
+  await audit(req,'citas',await insert(moduleList.find(m=>m.key==='citas')!,cita,db),'crear',db);}
+ return omitidas;
+}
 export async function recalculatePlan(id:number,db:DB){await exec('UPDATE planes_tratamiento SET costo_total=(SELECT COALESCE(SUM(costo_unitario),0) FROM planes_tratamiento_detalle WHERE id_plan=?) WHERE id_plan=?',[id,id],db);const plan=(await rows('SELECT costo_total,monto_pagado,descuento_aplicado FROM planes_tratamiento WHERE id_plan=?',[id],db))[0];if(plan&&Number(plan.costo_total)-Number(plan.descuento_aplicado)<Number(plan.monto_pagado))fail(409,'El presupuesto no puede quedar por debajo del importe ya pagado');await exec("UPDATE planes_tratamiento SET estado_pago=CASE WHEN monto_pagado>=GREATEST(0,costo_total-descuento_aplicado) THEN 'Cancelado' WHEN monto_pagado>0 THEN 'Parcial' ELSE 'Pendiente' END WHERE id_plan=?",[id],db);await validateServicePayments(id,db);}
 // Cambio rápido del estado de una cita. Solo cambia el estado: no mueve fecha, hora ni doctor. Como «No asistió» libera el horario,
 // al salir de ese estado se revalida que el horario siga libre.
@@ -47,6 +58,7 @@ clinicalRouter.get('/agenda',async(req,res)=>{
  const user=req.session.user!;const params:any[]=[start,end];let where='DATE(c.fecha) BETWEEN ? AND ?';
  if(user.rol==='Doctor'||user.rol==='Doctor externo'){where+=' AND c.id_doctor=?';params.push(user.id_usuario);}
  else if(req.query.doctor){where+=' AND c.id_doctor=?';params.push(positiveId(req.query.doctor));}
+ if(req.query.categoria){where+=' AND c.id_categoria_cita=?';params.push(positiveId(req.query.categoria));}
  res.json(await rows('SELECT c.id_cita,c.id_paciente,c.id_doctor,DATE_FORMAT(c.fecha,"%Y-%m-%d") fecha,c.hora,c.estado,c.motivo,CONCAT(p.nombre," ",p.apellido) paciente,p.telefono,CONCAT(u.nombre," ",u.apellido) doctor,cat.color,COALESCE(cat.duracion_minutos,30) duracion FROM citas c JOIN pacientes p ON p.id_paciente=c.id_paciente JOIN usuarios u ON u.id_usuario=c.id_doctor LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE '+where+' ORDER BY c.fecha,c.hora',params));
 });
 /** Cierra las citas que ya pasaron y nadie tocó: Pendiente pasa a No asistió y queda en la auditoría.

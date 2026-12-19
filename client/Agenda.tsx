@@ -8,13 +8,13 @@ export const addDays=(d:Date,n:number)=>{const x=new Date(d);x.setDate(x.getDate
 export const weekStart=(d:Date)=>addDays(d,-((d.getDay()+6)%7));
 export const weekDays=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 export function Agenda({canCreate,clinical,doctorView}:{canCreate:boolean;clinical:boolean;doctorView:boolean}){
- const [day,setDay]=useState(()=>new Date(iso(new Date())+'T12:00:00')),[doctor,setDoctor]=useState(''),[mode,setMode]=useState<'dia'|'semana'|'mes'>(()=>window.innerWidth<760?'dia':'semana');
- const {data:doctors}=useLoad<Option[]>(doctorView?'':'/opciones/usuarios');
+ const [day,setDay]=useState(()=>new Date(iso(new Date())+'T12:00:00')),[doctor,setDoctor]=useState(''),[categoria,setCategoria]=useState(''),[mode,setMode]=useState<'dia'|'semana'|'mes'>(()=>window.innerWidth<760?'dia':'semana');
+ const {data:doctors}=useLoad<Option[]>(doctorView?'':'/opciones/usuarios'),{data:categorias}=useLoad<Option[]>('/opciones/categorias-citas');
  // Horario de atención de la clínica (minutos desde medianoche), para pintar el día hora por hora.
  const {data:horario}=useLoad<{abre:number;cierra:number;almuerzo:number[];cerrados:string[]}>('/clinica/agenda/horario');
  const first=mode==='dia'?day:mode==='semana'?weekStart(day):weekStart(new Date(day.getFullYear(),day.getMonth(),1,12));
  const last=mode==='dia'?day:mode==='semana'?addDays(first,6):addDays(weekStart(new Date(day.getFullYear(),day.getMonth()+1,0,12)),6);
- const {data,error,loading}=useLoad<Row[]>('/clinica/agenda?'+new URLSearchParams({inicio:iso(first),fin:iso(last),...(doctor?{doctor}:{})}));
+ const {data,error,loading}=useLoad<Row[]>('/clinica/agenda?'+new URLSearchParams({inicio:iso(first),fin:iso(last),...(doctor?{doctor}:{}),...(categoria?{categoria}:{})}));
  const byDay=new Map<string,Row[]>();for(const c of data||[])byDay.set(c.fecha,[...(byDay.get(c.fecha)||[]),c]);
  const move=(n:number)=>setDay(d=>mode==='dia'?addDays(d,n):mode==='semana'?addDays(d,7*n):new Date(d.getFullYear(),d.getMonth()+n,1,12));
  const open=(c:Row)=>go(clinical?'historial?id='+c.id_paciente:canCreate?'citas?editar='+c.id_cita:'citas?id_paciente='+c.id_paciente);
@@ -52,7 +52,8 @@ export function Agenda({canCreate,clinical,doctorView}:{canCreate:boolean;clinic
    <div className="agenda-toolbar">
     <div className="agenda-nav"><button type="button" className="icon-btn" aria-label="Anterior" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><button type="button" className="button small" onClick={()=>setDay(new Date(today+'T12:00:00'))}>Hoy</button><button type="button" className="icon-btn" aria-label="Siguiente" onClick={()=>move(1)}><ChevronRight size={18}/></button><h2>{title}</h2></div>
     <div className="agenda-filters"><div className="segmented" role="group" aria-label="Vista">{([['dia','Día'],['semana','Semana'],['mes','Mes']] as const).map(([k,t])=><button type="button" key={k} className={mode===k?'active':''} aria-pressed={mode===k} onClick={()=>setMode(k)}>{t}</button>)}</div>
-     {!doctorView&&<select aria-label="Doctor" value={doctor} onChange={e=>setDoctor(e.target.value)}><option value="">Todos los doctores</option>{doctors?.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select>}</div>
+     {!doctorView&&<select aria-label="Doctor" value={doctor} onChange={e=>setDoctor(e.target.value)}><option value="">Todos los doctores</option>{doctors?.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select>}
+     <select aria-label="Categoría" value={categoria} onChange={e=>setCategoria(e.target.value)}><option value="">Todas las categorías</option>{categorias?.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></div>
    </div>
    <Notice error={error}/>
    {loading&&!data?<Loading/>:mode==='dia'?(horario?hourGrid(byDay.get(iso(day))||[]):!(byDay.get(iso(day))||[]).length?<Empty>No hay citas este día.</Empty>:<div className="agenda-day">{(byDay.get(iso(day))||[]).map(dayRow)}</div>)

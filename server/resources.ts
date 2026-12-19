@@ -3,7 +3,7 @@ import {Router,type Request} from 'express';
 import bcrypt from 'bcryptjs';
 import {modules,label,enumValues,cashierCan,diasSemana,type Field,type Module} from '../shared/modules.js';
 import {rows,exec,quote,transaction,type DB} from './db.js';
-import {saveOdontogram,validateAppointment,recalculatePlan,validateServicePayments} from './clinical.js';
+import {saveOdontogram,validateAppointment,recalculatePlan,validateServicePayments,repeatAppointment} from './clinical.js';
 import {assertAccess,assertAuthor,assertCanSchedule,scopeFor,clinicalModules} from './access.js';
 import {signableModules,attachSignatures,assertUnsigned,assertParentUnsigned} from './signatures.js';
 import {syncLatestVersion} from './odontogram.js';
@@ -83,15 +83,15 @@ resourceRouter.post('/:module',async(req,res)=>{const mod=checkModule(req,String
   while((await rows('SELECT 1 FROM usuarios WHERE lower(correo)=lower(?)',[correo])).length)correo=base+(suffix++)+'@dentino.pe';
   credentials={correo,contrasena:randomBytes(12).toString('base64url')};req.body={...req.body,...credentials};
  }
- const data=await clean(mod,req.body,true);if(credentials)data.cambio_clave_pendiente=1;assertAuthor(req,mod.key,data,null);await assertAccess(req,mod.key,data);const id=await transaction(async db=>{
+ const data=await clean(mod,req.body,true);if(credentials)data.cambio_clave_pendiente=1;assertAuthor(req,mod.key,data,null);await assertAccess(req,mod.key,data);let omitidas:string[]=[];const id=await transaction(async db=>{
  if(mod.key==='citas'){await assertCanSchedule(req,data,null,db);await validateAppointment(data,0,db);}
  if(mod.key==='antecedentes'){await rows('SELECT id_paciente FROM pacientes WHERE id_paciente=? FOR UPDATE',[data.id_paciente],db);if((await rows('SELECT 1 FROM antecedentes_medicos WHERE id_paciente=?',[data.id_paciente],db)).length)fail(409,'Este paciente ya tiene antecedentes. Edita el registro existente.');data.ultima_actualizacion=(await rows('SELECT NOW() n',[],db))[0].n;}
  if(mod.key==='comprobantes'){await rows("SELECT id_usuario FROM usuarios WHERE rol='Administrador' ORDER BY id_usuario LIMIT 1 FOR UPDATE",[],db);const movement=(await rows('SELECT tipo_movimiento,anulado FROM caja_movimientos WHERE id_movimiento=? FOR UPDATE',[data.id_movimiento],db))[0];if(!movement||movement.tipo_movimiento!=='Ingreso'||movement.anulado)fail(400,'Selecciona un ingreso de caja vigente');if((await rows('SELECT 1 FROM comprobantes WHERE id_movimiento=? FOR UPDATE',[data.id_movimiento],db)).length)fail(409,'El movimiento ya tiene comprobante');
   // El contador nunca retrocede: borrar el último comprobante no hace que su número se vuelva a emitir.
   data.correlativo=await nextCorrelativo(String(data.tipo_comprobante),String(data.serie),db);}
  if(mod.key==='detalles')await rows('SELECT id_plan FROM planes_tratamiento WHERE id_plan=? FOR UPDATE',[data.id_plan],db);
- const newId=await insert(mod,data,db);if(mod.key==='diagnosticos'&&req.body.odontograma){await saveOdontogram(newId,req.body.odontograma,db);await syncLatestVersion(newId,req.session.user!.id_usuario,db);}if(mod.key==='detalles')await recalculatePlan(data.id_plan,db);await audit(req,mod.key,newId,'crear',db);return newId;
- });res.setHeader('Cache-Control','no-store');res.status(201).json({id,...(credentials?{credentials}:{})});});
+ const newId=await insert(mod,data,db);if(mod.key==='diagnosticos'&&req.body.odontograma){await saveOdontogram(newId,req.body.odontograma,db);await syncLatestVersion(newId,req.session.user!.id_usuario,db);}if(mod.key==='detalles')await recalculatePlan(data.id_plan,db);await audit(req,mod.key,newId,'crear',db);if(mod.key==='citas')omitidas=await repeatAppointment(req,data,req.body.repetir_meses,req.body.repetir_veces,db);return newId;
+ });res.setHeader('Cache-Control','no-store');res.status(201).json({id,...(credentials?{credentials}:{}),...(omitidas.length?{omitidas}:{})});});
 resourceRouter.put('/:module/:id',async(req,res)=>{const mod=checkModule(req,String(req.params.module));if(mod.readonly)fail(405,'Registro de auditoría no editable');if(mod.noEdit)fail(405,'Un comprobante emitido no se edita. Elimínalo y emite uno nuevo si es necesario.');const id=positiveId(req.params.id);const data=await clean(mod,req.body,false);await transaction(async db=>{
  const old=(await rows(`SELECT * FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=? FOR UPDATE`,[id],db))[0]||fail(404,'Registro no encontrado');await assertAccess(req,mod.key,old,db);await assertAccess(req,mod.key,{...old,...data},db);assertAuthor(req,mod.key,data,old);await assertUnsigned(mod.key,id,db);await assertParentUnsigned(mod.key,old,db);
  if(mod.key==='planes'){if(req.body.monto_pagado!==undefined&&Number(req.body.monto_pagado)!==Number(old.monto_pagado)||req.body.estado_pago!==undefined&&req.body.estado_pago!==old.estado_pago)fail(409,'El importe pagado se actualiza únicamente al registrar pagos en Caja');if(Number(old.costo_total)-Number(data.descuento_aplicado??old.descuento_aplicado)<Number(old.monto_pagado))fail(409,'El total del plan no puede quedar por debajo de lo ya pagado');}

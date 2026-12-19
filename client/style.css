@@ -157,6 +157,7 @@
 .flow-steps li.current>*{border-color:var(--c-action);color:var(--c-action);box-shadow:0 0 0 3px var(--c-action-soft)}
 .flow-steps li.current>*>span{background:var(--c-action);color:var(--c-on-action)}
 .flow-steps p{margin:4px 0 10px;font-size:12px}
+.repeat-fields{margin-top:16px}
 .more-fields{margin-top:16px;border:1px dashed var(--c-line);border-radius:12px;padding:0 14px}
 .more-fields summary{cursor:pointer;padding:12px 0;font-size:12px;font-weight:600;color:var(--c-text)}
 .more-fields[open]{padding-bottom:14px}
