@@ -60,7 +60,7 @@ signatureRouter.post('/:module/:id',pinLimit,async(req,res)=>{
   if(user.rol!=='Doctor'||record.id_doctor!==user.id_usuario)fail(403,'Solo el doctor responsable puede firmar este registro');
   if(await isSigned(key,id,db))fail(409,'El registro ya está firmado');
   const stored=(await rows('SELECT pin_autorizacion FROM usuarios WHERE id_usuario=?',[user.id_usuario],db))[0]?.pin_autorizacion;
-  if(!stored)fail(409,'Configura primero tu PIN de firma en «Mi PIN de firma»');
+  if(!stored)fail(409,'Configura primero tu PIN de firma en «Mi perfil»');
   if(!await bcrypt.compare(pin,stored))fail(403,'PIN incorrecto');
   // La firma se liga a una versión del odontograma; si aún no hay ninguna (p. ej. diagnóstico sin piezas), se crea la versión base aunque esté vacía.
   if(key==='diagnosticos'&&!(await rows('SELECT 1 FROM odontograma_versiones WHERE id_diagnostico=? LIMIT 1',[id],db)).length)await snapshotVersion(id,user.id_usuario,null,db);
@@ -80,6 +80,8 @@ signatureRouter.get('/:module/:id',async(req,res)=>{
  const f=(await rows('SELECT f.*,CONCAT(u.nombre," ",u.apellido) firmante FROM firmas_clinicas f JOIN usuarios u ON u.id_usuario=f.id_usuario WHERE f.modulo=? AND f.id_registro=?',[key,id]))[0];
  if(!f){res.json({firmado:false});return;}
  const snapshot=JSON.parse(f.contenido);const current=await contentOf(key,id,pool,snapshot.id_version??null);
+ // Al juntar la ficha de un invitado con la de su dueño cambia el paciente del diagnóstico, no lo que se firmó.
+ if(key==='diagnosticos'&&(await rows("SELECT 1 FROM dentino_audit WHERE modulo='diagnosticos' AND registro=? AND accion='unir_invitado' LIMIT 1",[id])).length)snapshot.registro.id_paciente=current.registro.id_paciente;
  const sameFields=(a:any,b:any)=>Object.keys(a||{}).every(k=>stable(a[k])===stable(b?.[k]));
  const unchanged=sameFields(snapshot.registro,current.registro)&&(key!=='diagnosticos'||(snapshot.odontograma.length===current.odontograma.length&&snapshot.odontograma.every((p:any,i:number)=>sameFields(p,current.odontograma[i]))));
  res.json({firmado:true,firmante:f.firmante,fecha_firma:f.fecha_firma,hash:f.hash_contenido,integro:digest(f.contenido,f.id_usuario,f.instante)===f.hash_contenido&&unchanged});

@@ -25,6 +25,6 @@ export async function requireAdminApproval(req:Request,accion:string,detalle:str
   return admin.id_usuario;
  }
  await auditEvent(req,{usuario:user.id_usuario,modulo:'autorizacion',registro:0,accion:'autorizacion_fallida',detalle:accion});
- if(!(await rows("SELECT 1 FROM usuarios WHERE rol='Administrador' AND estado='Activo' AND pin_autorizacion IS NOT NULL LIMIT 1")).length)fail(409,'Ningún administrador tiene PIN configurado. El administrador debe crearlo en «Mi PIN de firma».');
+ if(!(await rows("SELECT 1 FROM usuarios WHERE rol='Administrador' AND estado='Activo' AND pin_autorizacion IS NOT NULL LIMIT 1")).length)fail(409,'Ningún administrador tiene PIN configurado. El administrador debe crearlo en «Mi perfil».');
  return fail(403,'PIN del administrador incorrecto');
 }

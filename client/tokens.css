@@ -1,52 +1,59 @@
 /* =============================================================
-   Dentino · Sistema de diseño "Madera clínica" (propuesta 1 + 2)
+   Dentino · Sistema de diseño
    Fuente única de colores, tipografías, radios, sombras y
    transiciones. El resto de CSS solo usa estas variables.
    ============================================================= */
-@import "https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Young+Serif&display=swap";
+@import "https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Onest:wght@400;500;600;700&family=Rethink+Sans:wght@600;700;800&display=swap";
 
 :root{
   /* ---- Color: superficies ---- */
-  --c-bg:#FAF9F7;            /* papel: fondo general */
-  --c-bg-muted:#F3F1ED;      /* hover y zonas hundidas */
+  --c-bg:#FFFFFF;            /* papel: fondo general */
+  --c-bg-muted:#F7F4FB;      /* hover y zonas hundidas */
   --c-surface:#FFFFFF;       /* tarjetas, modales, campos */
-  --c-line:#E4E1DC;          /* bordes de 1 px */
-  --c-line-strong:#CFCAC3;
-  --c-field-border:#858C8F;  /* borde de campos: ≥3:1 en todos los fondos (WCAG 1.4.11) */
+  --c-line:#DDD3E9;          /* bordes de 1 px */
+  --c-line-strong:#BBAECB;
+  --c-field-border:#8C8198;  /* borde de campos: ≥3:1 en todos los fondos (WCAG 1.4.11) */
 
   /* ---- Color: texto ---- */
-  --c-text:#1E2427;          /* grafito */
-  --c-text-muted:#5F676B;
-  --c-text-subtle:#666E72;   /* ≥4.5:1 sobre papel, hundido y blanco */
+  --c-text:#241A2E;          /* grafito */
+  --c-text-muted:#5F5569;
+  --c-text-subtle:#6B6175;   /* ≥4.5:1 sobre papel, hundido y blanco */
 
   /* ---- Color: marca y acción ---- */
-  --c-brand:#00B3A0;         /* menta Dentino (decorativo, logo) */
+  --c-brand:#2FAE97;         /* menta Dentino (decorativo, logo) */
   --c-action:#00756A;        /* menta profunda: botones, enlaces, activo */
   --c-action-hover:#005E55;
-  --c-action-soft:#E3F4F1;   /* fondos suaves de menta */
+  --c-action-soft:#DDF3EF;   /* fondos suaves de menta */
   --c-on-action:#FFFFFF;     /* texto sobre botones de color */
 
   /* ---- Color: acento ---- */
   --c-plum:#5B2A86;          /* ciruela: destacar y avisos */
   --c-plum-hover:#4A1F70;
   --c-plum-light:#8A63C0;
-  --c-plum-soft:#F3EEFC;
-  --c-plum-line:#E4D9F7;
-  --c-wood:#B98A5B;          /* roble */
-  --c-wood-dark:#A87A4D;
+  --c-plum-soft:#F7F4FB;
+  --c-plum-line:#DDD3E9;
+  --c-lilac:#EAE1F6;         /* fila actual, portada */
+  --c-deep:#35155A;          /* bloques morados: siguiente paciente, pie de página */
+  --c-on-deep:#FFFFFF;
+  --c-on-deep-muted:#E8DDF5;
+  --c-mint-bright:#7FE0D3;   /* botón principal sobre morado */
+  --c-light:#FFE3A8;         /* línea de luz de la pared */
   --c-focus:#5B2A86;
   --c-on-plum:#FFFFFF;       /* texto sobre ciruela */
-  --c-glass:rgb(250 249 247 / 92%);      /* barras fijas translúcidas sobre papel */
+  --c-glass:rgb(255 255 255 / 94%);      /* barras fijas translúcidas sobre papel */
   --c-glass-surface:rgb(255 255 255 / 96%);
 
   /* ---- Color: estados ---- */
-  --c-warn:#8A5A1E;          /* pendiente, por confirmar */
-  --c-warn-soft:#FBF1E3;
-  --c-danger:#9C3D30;        /* error, patología, eliminar */
-  --c-danger-soft:#FBECE8;
+  --c-warn:#80500F;          /* pendiente, por confirmar */
+  --c-warn-soft:#FCEFD9;
+  --c-danger:#8E2F20;        /* error, patología, eliminar */
+  --c-danger-soft:#FBE3DE;
+  --c-tooth-red:#C0341F;     /* odontograma: por tratar */
+  --c-tooth-blue:#2B5BC7;    /* odontograma: ya tratado */
 
   /* ---- Tipografía ---- */
-  --font-display:'Young Serif',Georgia,serif;  /* solo titulares grandes */
+  --font-display:'Rethink Sans',system-ui,sans-serif;  /* titulares */
+  --font-brand:'Baloo 2',system-ui,sans-serif;  /* solo el nombre del logo */
   --font-ui:Onest,system-ui,sans-serif;        /* todo lo demás */
   --font-mono:'Courier New',monospace;
   --text-xs:11px;--text-sm:13px;--text-md:15px;--text-lg:18px;
@@ -61,14 +68,12 @@
   --radius-md:10px;          /* botones */
   --radius-lg:14px;          /* tarjetas */
   --radius-xl:18px;          /* bloques grandes */
-  --radius-arch:200px;       /* arco de la foto principal */
   --radius-pill:999px;       /* solo etiquetas y avatares */
 
   /* ---- Sombras: casi nada, la estructura la dan los bordes ---- */
   --shadow-none:none;
-  --shadow-pop:0 10px 30px rgb(30 36 39 / 14%);   /* menús, etiquetas flotantes */
-  --shadow-modal:0 20px 80px rgb(30 36 39 / 22%);
-  --shadow-wood:0 24px 50px rgb(90 60 30 / 22%);  /* solo el panel de madera */
+  --shadow-pop:0 10px 30px rgb(36 26 46 / 14%);   /* menús, etiquetas flotantes */
+  --shadow-modal:0 20px 80px rgb(36 26 46 / 22%);
 
   /* ---- Movimiento ---- */
   --ease:cubic-bezier(.2,.7,.2,1);
@@ -91,5 +96,5 @@
 }
 
 body{background:var(--c-bg);color:var(--c-text);font-family:var(--font-ui)}
-/* Las reglas de titulares en serif están al final de style.css y public.css
+/* Las reglas de titulares están al final de style.css y public.css
    (deben cargarse después de las reglas base para ganar en la cascada). */

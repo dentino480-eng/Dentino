@@ -1,42 +1,39 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {Check,AlertCircle} from 'lucide-react';
+import {Check,ExternalLink,X} from 'lucide-react';
 import {api} from './api';
-const fields:[string,string,string][]=[['razon_social','Razón social','Nombre legal que aparecerá en los comprobantes'],['ruc','RUC','11 dígitos'],['direccion','Dirección','Se muestra en comprobantes y en la página pública'],['telefono','Teléfono','Se muestra en comprobantes y en la página pública'],['correo','Correo electrónico','Se muestra en la página pública'],['whatsapp','WhatsApp','Solo dígitos con código de país, por ejemplo 51987654321. Activa el botón de WhatsApp en la página pública'],['horario','Horario de atención','Se muestra en la página pública'],['agenda_inicio','Agenda: hora de apertura','Desde esta hora la agenda ofrece horarios. Vacío: 09:00'],['agenda_fin','Agenda: hora de cierre','Hasta esta hora la agenda ofrece horarios. Vacío: 20:00'],['almuerzo_inicio','Agenda: inicio del almuerzo','En esta franja no se agendan citas. Vacío: 13:00'],['almuerzo_fin','Agenda: fin del almuerzo','Vacío: 14:00'],['dias_cerrados','Agenda: días cerrados','Feriados y vacaciones de la clínica. Fechas AAAA-MM-DD separadas por comas, por ejemplo 2026-12-25,2027-01-01. Esos días no se pueden agendar citas'],['limite_egreso','Límite de egreso sin autorización (S/)','Recepción puede registrar egresos de caja hasta este monto; si pasa, pide el PIN de un administrador. Vacío: S/ 100'],['mapa_url','URL del mapa de Google Maps','Pega solo la dirección https://www.google.com/maps/embed?... del atributo src del iframe']];
-export function ClinicSettings(){
- const [mail,setMail]=useState<Record<string,any>|null>(null);
- const [values,setValues]=useState<Record<string,string>>({}),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false);
- useEffect(()=>{let active=true;api<Record<string,string>>('/configuracion').then(data=>{if(active)setValues(data);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
- useEffect(()=>{let active=true;api<Record<string,any>>('/correo/estado').then(d=>{if(active)setMail(d);}).catch(()=>{});return()=>{active=false;};},[]);
- async function save(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');setSaved(false);try{setValues(await api<Record<string,string>>('/configuracion','PUT',values));setSaved(true);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
- return <>
-  <header className="page-header"><div><span className="eyebrow">Administración</span><h1>Configuración de la clínica</h1><p>Estos datos se usan en los comprobantes simulados y en la página pública. No se inventa ningún dato: lo que dejes vacío aparece como «Por configurar».</p></div></header>
-  {mail&&<div className="card"><strong>Correo saliente:</strong> {mail.configurado?'configurado':'no configurado (define SMTP_HOST, SMTP_PORT, SMTP_FROM y las credenciales en el archivo .env y reinicia la API)'}{mail.configurado&&<> · Enviados: {mail.enviados} · Pendientes: {mail.pendientes} · Fallidos: {mail.fallidos}</>}
-   {mail.ultimos_fallidos?.length>0&&<><h3>Últimos correos que no salieron</h3><ul className="mail-failed">{mail.ultimos_fallidos.map((m:any,i:number)=><li key={i}><strong>{m.asunto}</strong> · {m.destinatario} · {m.intentos} intento{m.intentos===1?'':'s'} · error {m.ultimo_error||'desconocido'}</li>)}</ul></>}</div>}
-  {error&&<div className="notice" role="alert"><AlertCircle size={16}/>{error}</div>}
-  {saved&&<div className="success" role="status"><Check size={16}/>Configuración guardada.</div>}
-  {loading?<div className="loading" role="status">Cargando…</div>:<form className="card" onSubmit={save}><div className="form-grid">{fields.map(([key,text,help])=><label key={key} className={key==='mapa_url'||key==='dias_cerrados'?'full':undefined}>{text}<input type={/^(agenda_|almuerzo_)/.test(key)?'time':undefined} value={values[key]||''} inputMode={/^(ruc|telefono|whatsapp)$/.test(key)?'numeric':key==='limite_egreso'?'decimal':undefined} onChange={e=>setValues(v=>({...v,[key]:/^(ruc|telefono|whatsapp)$/.test(key)?e.target.value.replace(/\D/g,''):e.target.value}))} maxLength={key==='mapa_url'?800:key==='dias_cerrados'?400:250}/><small>{help}</small></label>)}</div><div className="form-footer"><button className="button primary" disabled={busy}>{busy?'Guardando…':'Guardar configuración'}</button></div></form>}
-  <PublicContent/>
- </>;
-}
-
+import {Header,Loading,Notice,date,localIso} from './ui';
 type Block={clave:string;titulo:string;contenido:string};
-// Textos de la página pública: portada y hasta seis servicios de «Lo que hacemos por tu sonrisa».
-// Un servicio con el título vacío no se muestra. Los tratamientos destacados se eligen en Categorías de tratamientos.
-function PublicContent(){
- const [blocks,setBlocks]=useState<Block[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false);
- useEffect(()=>{let active=true;api<Block[]>('/configuracion/pagina').then(d=>{if(active)setBlocks(d);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[]);
- const update=(clave:string,field:'titulo'|'contenido',value:string)=>{setSaved(false);setBlocks(list=>list.map(b=>b.clave===clave?{...b,[field]:value}:b));};
- async function save(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setError('');setSaved(false);try{await api('/configuracion/pagina','PUT',blocks);setSaved(true);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
- return <form className="card" onSubmit={save} aria-labelledby="public-content-title">
-  <h2 id="public-content-title">Página pública</h2>
-  <p className="muted">Portada y servicios de «Lo que hacemos por tu sonrisa». Deja vacío el título de un servicio para ocultarlo. Para elegir los tratamientos destacados, marca «Mostrar en la página pública» en Categorías de tratamientos.</p>
-  {error&&<div className="notice" role="alert"><AlertCircle size={16}/>{error}</div>}
-  {saved&&<div className="success" role="status"><Check size={16}/>Página pública actualizada.</div>}
-  {/* Cada bloque se pliega: en un teléfono, siete bloques abiertos son una pantalla interminable. */}
-  {blocks.map((b,i)=><details key={b.clave} className="public-block" open={i===0}><summary>{b.clave==='hero_titulo'?'Portada':'Servicio '+i}<span>{b.titulo||'Sin título · oculto'}</span></summary><div className="form-grid">
-   <label>Título<input value={b.titulo} maxLength={120} required={b.clave==='hero_titulo'} onChange={e=>update(b.clave,'titulo',e.target.value)}/></label>
-   <label>{b.clave==='hero_titulo'?'Frase de presentación':'Descripción'}<textarea value={b.contenido} maxLength={400} rows={3} onChange={e=>update(b.clave,'contenido',e.target.value)}/></label>
-  </div></details>)}
-  <div className="form-footer"><button className="button primary" disabled={busy||!blocks.length}>{busy?'Guardando…':'Guardar página pública'}</button></div>
- </form>;
+type Mail={configurado:boolean;enviados:number;pendientes:number;fallidos:number;ultimos_fallidos?:{asunto:string;destinatario:string;intentos:number;ultimo_error?:string}[]};
+const digits=/^(ruc|telefono|whatsapp)$/;
+// Datos de la clínica, horario de la agenda y textos de la página pública (portada y hasta seis servicios), con un solo botón para guardar.
+export function ClinicSettings(){
+ const [values,setValues]=useState<Record<string,string>|null>(null),[blocks,setBlocks]=useState<Block[]|null>(null),[mail,setMail]=useState<Mail|null>(null),[closed,setClosed]=useState(''),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false),[attempt,setAttempt]=useState(0);
+ useEffect(()=>{let active=true;Promise.all([api<Record<string,string>>('/configuracion'),api<Block[]>('/configuracion/pagina')]).then(([v,b])=>{if(active){setValues(v);setBlocks(b);}}).catch(e=>{if(active)setError(e.message);});api<Mail>('/correo/estado').then(m=>{if(active)setMail(m);}).catch(()=>{});return()=>{active=false;};},[attempt]);
+ // Avisa antes de cerrar la pestaña con cambios sin guardar.
+ useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>e.preventDefault();window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
+ const touch=()=>{setSaved(false);setDirty(true);};
+ const set=(key:string,value:string)=>{touch();setValues(v=>({...v,[key]:digits.test(key)?value.replace(/\D/g,''):value}));};
+ const edit=(clave:string,field:'titulo'|'contenido',value:string)=>{touch();setBlocks(list=>list!.map(b=>b.clave===clave?{...b,[field]:value}:b));};
+ async function save(e:FormEvent){e.preventDefault();if(busy||!values||!blocks)return;setBusy(true);setError('');setSaved(false);
+  try{setValues(await api<Record<string,string>>('/configuracion','PUT',values));await api('/configuracion/pagina','PUT',blocks);setSaved(true);setDirty(false);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
+ if(!values||!blocks)return <><Header heading="Clínica" description=""/><Notice error={error} retry={()=>{setError('');setAttempt(n=>n+1);}}/>{!error&&<Loading text="Abriendo los datos de la clínica" shape="form"/>}</>;
+ const input=(key:string,text:string,help='',props:React.InputHTMLAttributes<HTMLInputElement>={})=><label key={key}>{text}<input value={values[key]||''} maxLength={250} inputMode={digits.test(key)?'numeric':undefined} onChange={e=>set(key,e.target.value)} {...props}/>{help&&<small>{help}</small>}</label>;
+ const days=(values.dias_cerrados||'').split(',').map(d=>d.trim()).filter(Boolean).sort(),setDays=(list:string[])=>set('dias_cerrados',[...new Set(list)].sort().join(','));
+ const hero=blocks.find(b=>b.clave==='hero_titulo'),services=blocks.filter(b=>b.clave!=='hero_titulo');
+ return <><Header heading="Clínica" description="Lo que dejes vacío no aparece en tu página ni en los comprobantes."/>
+  <form className="file-grid settings-form" onSubmit={save}><div className="file-main">
+   <section><h2>Datos de la clínica</h2><div className="form-grid">{input('razon_social','Razón social','Sale en los comprobantes')}{input('ruc','RUC','11 dígitos')}{input('direccion','Dirección')}{input('telefono','Teléfono')}{input('whatsapp','WhatsApp','Con código de país: 51987654321. Activa el botón en tu página')}{input('correo','Correo','',{type:'email'})}</div></section>
+   <section><h2>Horario de la agenda</h2><div className="form-grid hours">{input('agenda_inicio','Abre','Vacío: 09:00',{type:'time'})}{input('agenda_fin','Cierra','Vacío: 20:00',{type:'time'})}{input('almuerzo_inicio','Almuerzo desde','Vacío: 13:00',{type:'time'})}{input('almuerzo_fin','Hasta','Vacío: 14:00',{type:'time'})}</div>
+    <div className="form-grid"><label className="full">Horario que lee el paciente<input value={values.horario||''} maxLength={200} onChange={e=>set('horario',e.target.value)}/><small>Escríbelo como quieras que salga en tu página</small></label></div>
+    <div className="closed-days"><label>Días que no atiendes<input type="date" min={localIso()} value={closed} onChange={e=>setClosed(e.target.value)}/></label><button type="button" className="button" disabled={!closed} onClick={()=>{setDays([...days,closed]);setClosed('');}}>Añadir día</button>
+     {days.length>0&&<ul>{days.map(d=><li key={d}>{date(d)}<button type="button" className="icon-btn" aria-label={'Quitar el '+date(d)} onClick={()=>setDays(days.filter(x=>x!==d))}><X size={16}/></button></li>)}</ul>}<p className="muted">Feriados y vacaciones. Esos días la agenda no ofrece horarios.</p></div></section>
+   <section><h2>Portada de tu página</h2>{hero&&<div className="stack-form"><label>Título<input value={hero.titulo} maxLength={120} required onChange={e=>edit(hero.clave,'titulo',e.target.value)}/></label><label>Texto<textarea value={hero.contenido} maxLength={400} rows={3} onChange={e=>edit(hero.clave,'contenido',e.target.value)}/></label></div>}</section>
+   <section><h2>Servicios de tu página</h2><p className="muted">Deja vacío el título de un servicio para que no salga.</p>{services.map((b,i)=><details key={b.clave} className="service-row"><summary><strong>{b.titulo||'Servicio '+(i+1)}</strong>{!b.titulo&&<span>No se muestra</span>}</summary><div className="stack-form"><label>Título<input value={b.titulo} maxLength={120} onChange={e=>edit(b.clave,'titulo',e.target.value)}/></label><label>Descripción<textarea value={b.contenido} maxLength={400} rows={3} onChange={e=>edit(b.clave,'contenido',e.target.value)}/></label></div></details>)}
+    <div className="stack-form"><label>Mapa de Google<input value={values.mapa_url||''} maxLength={800} onChange={e=>set('mapa_url',e.target.value)}/><small>En Google Maps: Compartir, Insertar un mapa. Pega solo la dirección que empieza con https://www.google.com/maps/embed</small></label></div></section>
+   <section><h2>Caja</h2><div className="form-grid">{input('limite_egreso','Gasto máximo sin PIN, en soles','Si Recepción registra un gasto mayor, se pide el PIN de un administrador. Vacío: S/ 100',{inputMode:'decimal',maxLength:9})}</div></section>
+   {mail&&<section><h2>Correos</h2><p>{mail.configurado?`El envío funciona. Enviados: ${mail.enviados}. En espera: ${mail.pendientes}. Con error: ${mail.fallidos}.`:'El envío de correos no está activado, así que los comprobantes y avisos no salen por correo.'}</p>{!mail.configurado&&<p className="muted">Para activarlo, quien instaló el sistema debe completar SMTP_HOST, SMTP_PORT, SMTP_FROM y las credenciales.</p>}
+    {Boolean(mail.ultimos_fallidos?.length)&&<ul className="mail-failed">{mail.ultimos_fallidos!.map((m,i)=><li key={i}><strong>{m.asunto}</strong>, para {m.destinatario}. {m.intentos===1?'1 intento':m.intentos+' intentos'}: {m.ultimo_error||'error desconocido'}</li>)}</ul>}</section>}
+  </div><aside className="file-side settings-side"><h2 className="chart-title">Así se verá tu portada</h2><div className="hero-preview"><div><strong>{hero?.titulo||'Tu título'}</strong><p>{hero?.contenido}</p></div><img src="/images/sm/clinica-4.jpg" alt="Consultorio de la clínica"/></div>
+   <div className={'settings-save'+(dirty?' dirty':'')}><Notice error={error}/>{saved&&<div className="success" role="status"><Check size={16}/>Cambios guardados.</div>}<button className="button primary" disabled={busy||!dirty}>{busy?'Guardando…':dirty?'Guardar cambios':'Todo guardado'}</button></div>
+   <a className="button" href="#pagina" target="_blank" rel="noopener">Abrir la página<ExternalLink size={16}/></a></aside></form></>;
 }

@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {Router,type Request} from 'express';
 import bcrypt from 'bcryptjs';
 import {modules,label,enumValues,cashierCan,diasSemana,type Field,type Module} from '../shared/modules.js';
-import {rows,exec,quote,transaction,type DB} from './db.js';
+import {rows,exec,quote,sinTildes,transaction,type DB} from './db.js';
 import {saveOdontogram,validateAppointment,recalculatePlan,validateServicePayments,repeatAppointment} from './clinical.js';
 import {assertAccess,assertAuthor,assertCanSchedule,scopeFor,clinicalModules} from './access.js';
 import {signableModules,attachSignatures,assertUnsigned,assertParentUnsigned} from './signatures.js';
@@ -59,17 +59,29 @@ export async function clean(mod:Module,body:Record<string,any>,creating:boolean)
 export async function insert(mod:Module,data:Record<string,any>,db:DB){const fields=Object.keys(data);if(!fields.length)fail(400,'No hay datos para guardar');return (await exec(`INSERT INTO ${quote(mod.table)} (${fields.map(quote).join(',')}) VALUES (${fields.map(()=>'?').join(',')})`,Object.values(data),db)).insertId;}
 export async function update(mod:Module,id:number,data:Record<string,any>,db:DB){const fields=Object.keys(data);if(fields.length)await exec(`UPDATE ${quote(mod.table)} SET ${fields.map(f=>quote(f)+'=?').join(',')} WHERE ${quote(mod.pk)}=?`,[...Object.values(data),id],db);}
 export async function audit(req:Request,mod:string,id:number,action:string,db:DB){await exec('INSERT INTO dentino_audit(usuario,modulo,registro,accion,ip) VALUES (?,?,?,?,?)',[req.session.user!.id_usuario,mod,id,action,String(req.ip||'').slice(0,64)||null],db);}
+/** Añade a cada paciente de la lista su última visita, su próxima cita y, solo para quien cobra, lo que debe. */
+async function attachVisits(req:Request,data:any[]){
+ if(!data.length)return;
+ const ids=data.map(p=>p.id_paciente),scope=scopeFor(req,'citas'),charges=['Administrador','Recepcionista'].includes(req.session.user!.rol);
+ const visits=new Map((await rows("SELECT id_paciente,MAX(CASE WHEN estado='Atendida' THEN fecha END) ultima,MIN(CASE WHEN estado NOT IN ('Atendida','Cancelada','No asistió') AND CONCAT(fecha,' ',hora)>=TO_CHAR(NOW(),'YYYY-MM-DD HH24:MI') THEN CONCAT(fecha,' ',hora) END) proxima FROM citas WHERE id_paciente IN (?)"+(scope?' AND '+scope.sql:'')+' GROUP BY id_paciente',[ids,...(scope?.params||[])])).map((v:any)=>[v.id_paciente,v] as [number,any]));
+ const debts=new Map((charges?await rows("SELECT d.id_paciente,SUM(GREATEST(0,p.costo_total-p.descuento_aplicado-p.monto_pagado)) debe FROM planes_tratamiento p JOIN diagnosticos d ON d.id_diagnostico=p.id_diagnostico WHERE p.estado_plan<>'Abandonado' AND d.id_paciente IN (?) GROUP BY d.id_paciente",[ids]):[]).map((v:any)=>[v.id_paciente,Number(v.debe)] as [number,number]));
+ for(const p of data){p.ultima_visita=visits.get(p.id_paciente)?.ultima||null;p.proxima_cita=visits.get(p.id_paciente)?.proxima||null;if(charges)p.debe=debts.get(p.id_paciente)||0;}
+}
 export const resourceRouter=Router();
 resourceRouter.get('/:module/meta',async(req,res)=>{const mod=checkModule(req,String(req.params.module));res.json({module:mod,fields:schemas.get(mod.key)});});
 resourceRouter.get('/:module',async(req,res)=>{
  const mod=checkModule(req,String(req.params.module));const fields=safeFields(mod);const page=Math.max(1,Number(req.query.page)||1),size=Math.min(200,Math.max(1,Number(req.query.size)||20));const params:any[]=[];const where:string[]=[];
  if(mod.key==='pacientes'&&req.query.archivados!=='1')where.push('archivado=0');
- if(req.query.q){const searchable=fields.filter(f=>!f.name.startsWith('id_')&&['text','email','textarea','date','time'].includes(f.type));if(searchable.length){where.push('('+searchable.map(f=>`CAST(${quote(f.name)} AS TEXT) LIKE ?`).join(' OR ')+')');params.push(...searchable.map(()=>'%'+String(req.query.q).slice(0,150)+'%'));}}
+ // Los invitados tienen su propia lista; el buscador general los pide aparte.
+ if(mod.key==='pacientes'&&req.query.invitados!=='1')where.push('invitado=0');
+ if(req.query.q){const searchable=fields.filter(f=>!f.name.startsWith('id_')&&['text','email','textarea','date','time'].includes(f.type));
+  // Cada palabra debe aparecer en algún dato: así «Mateo Rios» encuentra nombre y apellido, que son columnas distintas.
+  if(searchable.length)for(const word of String(req.query.q).slice(0,150).split(/\s+/).filter(Boolean).slice(0,8)){where.push('('+searchable.map(f=>`${sinTildes(`CAST(${quote(f.name)} AS TEXT)`)} LIKE ${sinTildes('?')}`).join(' OR ')+')');params.push(...searchable.map(()=>'%'+word+'%'));}}
  for(const field of fields){if(req.query[field.name]!==undefined){if(typeof req.query[field.name]!=='string')fail(400,'Filtro inválido');where.push(`${quote(field.name)}=?`);params.push(req.query[field.name]);}}
  const scope=scopeFor(req,mod.key);if(scope){where.push(scope.sql);params.push(...scope.params);}
  const filter=where.length?' WHERE '+where.join(' AND '):'';
  const count=await rows(`SELECT COUNT(*) total FROM ${quote(mod.table)}${filter}`,params);
- const data=await rows(`SELECT ${fields.map(f=>quote(f.name)).join(',')} FROM ${quote(mod.table)}${filter} ORDER BY ${quote(mod.pk)} DESC LIMIT ? OFFSET ?`,[...params,size,(page-1)*size]);if(signableModules.includes(mod.key))await attachSignatures(req,mod.key,mod.pk,data);res.json({data,total:count[0].total,page,size});
+ const data=await rows(`SELECT ${fields.map(f=>quote(f.name)).join(',')}${mod.key==='pacientes'?',invitado':''} FROM ${quote(mod.table)}${filter} ORDER BY ${quote(mod.pk)} DESC LIMIT ? OFFSET ?`,[...params,size,(page-1)*size]);if(signableModules.includes(mod.key))await attachSignatures(req,mod.key,mod.pk,data);if(mod.key==='pacientes')await attachVisits(req,data);res.json({data,total:count[0].total,page,size});
 });
 resourceRouter.get('/:module/:id',async(req,res)=>{const mod=checkModule(req,String(req.params.module));const id=positiveId(req.params.id);const data=await rows(`SELECT ${safeFields(mod).map(f=>quote(f.name)).join(',')} FROM ${quote(mod.table)} WHERE ${quote(mod.pk)}=?`,[id]);const record=data[0]||fail(404,'Registro no encontrado');await assertAccess(req,mod.key,record);res.json(record);});
 resourceRouter.post('/:module',async(req,res)=>{const mod=checkModule(req,String(req.params.module));if(mod.readonly)fail(405,'Usa el flujo de movimientos de inventario');if(mod.key==='planes'&&(Number(req.body.monto_pagado||0)!==0||req.body.estado_pago&&req.body.estado_pago!=='Pendiente'))fail(400,'Registra los pagos desde Caja');let credentials:{correo:string;contrasena:string}|undefined;

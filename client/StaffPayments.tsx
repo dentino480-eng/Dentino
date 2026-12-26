@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {BrandLogo} from './BrandMark';
 import {ArrowLeft,FileText,Printer,Ban} from 'lucide-react';
 import {api} from './api';
 import {Tile,TileGrid} from './Tiles';
@@ -15,18 +16,19 @@ const stamp=(v:unknown)=>v?date(v)+' '+String(v).replace('T',' ').slice(11,16):'
 export function StaffPayments(){
  const [desde,setDesde]=useState(monthStart()),[hasta,setHasta]=useState(today()),[empleado,setEmpleado]=useState(''),[version,setVersion]=useState(0);
  const [selected,setSelected]=useState<number|null>(null),[voiding,setVoiding]=useState<Row|null>(null);
- const {data:employees}=useLoad<Row[]>('/caja/personal/empleados');
- const {data:cash}=useLoad<Row>('/caja/personal/caja',[version]);
+ const {data:employees,error:employeesError,retry:retryEmployees}=useLoad<Row[]>('/caja/personal/empleados');
+ const {data:cash,error:cashError,retry:retryCash}=useLoad<Row>('/caja/personal/caja',[version]);
  const query=new URLSearchParams({desde,hasta,...(empleado?{empleado}:{})});
- const {data,error,loading}=useLoad<{pagos:Row[];totales:Row}>('/caja/personal?'+query,[version]);
+ const {data,error,loading,retry}=useLoad<{pagos:Row[];totales:Row}>('/caja/personal?'+query,[version]);
  const refresh=()=>setVersion(v=>v+1);
  const person=employees?.find(e=>String(e.id_usuario)===empleado);
  return <>
   <Header heading="Pagos al personal" description="Sueldos, adelantos, bonos y comisiones. Cada pago sale de la caja abierta y genera su recibo."/>
+  <Notice error={error||cashError||employeesError} retry={()=>{if(error)retry();if(cashError)retryCash();if(employeesError)retryEmployees();}}/>
   <div className="cash-stats">
-   <section className="card stat"><span>Efectivo disponible en caja</span><strong>{cash?.caja?money(cash.efectivo_disponible):'—'}</strong><small className="muted">{cash?.caja?`Caja #${cash.caja.id_cierre} abierta · Saldo ${money(cash.saldo)} · Cobrado por otros medios ${money(Number(cash.saldo)-Number(cash.efectivo_disponible))}`:'No hay caja abierta'}</small></section>
-   <section className="card stat lavender"><span>Pagado en el período{person?' · '+person.nombre:''}</span><strong>{money(data?.totales.total)}</strong><small className="muted">{data?`${data.totales.cantidad} pago(s) vigente(s)${data.totales.anulados?` · ${data.totales.anulados} anulado(s)`:''}`:''}</small></section>
-   <section className="card stat"><span>Por concepto</span>{data&&Object.keys(data.totales.por_concepto).length?<dl className="concept-totals">{Object.entries(data.totales.por_concepto).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{money(v)}</dd></div>)}</dl>:<small className="muted">Sin pagos en el período</small>}</section>
+   <section className="card stat"><span>Efectivo disponible en caja</span><strong>{cash?.caja?money(cash.efectivo_disponible):'—'}</strong><small className="muted">{cash?.caja?`Caja #${cash.caja.id_cierre} abierta · Saldo ${money(cash.saldo)} · Cobrado por otros medios ${money(Number(cash.saldo)-Number(cash.efectivo_disponible))}`:cash?'No hay caja abierta':''}</small></section>
+   <section className="card stat"><span>Pagado en el período{person?' · '+person.nombre:''}</span><strong>{data?money(data.totales.total):'—'}</strong><small className="muted">{data?`${data.totales.cantidad} pago(s) vigente(s)${data.totales.anulados?` · ${data.totales.anulados} anulado(s)`:''}`:''}</small></section>
+   <section className="card stat"><span>Por concepto</span>{data&&Object.keys(data.totales.por_concepto).length?<dl className="concept-totals">{Object.entries(data.totales.por_concepto).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{money(v)}</dd></div>)}</dl>:<small className="muted">{data?'Sin pagos en el período':''}</small>}</section>
   </div>
   <NewPayment employees={(employees||[]).filter(e=>e.estado==='Activo')} cash={cash} onSaved={(id)=>{refresh();setSelected(id);}}/>
   <section className="card">
@@ -36,8 +38,7 @@ export function StaffPayments(){
     <label>Desde<input type="date" value={desde} max={hasta} onChange={e=>setDesde(e.target.value)}/></label>
     <label>Hasta<input type="date" value={hasta} min={desde} onChange={e=>setHasta(e.target.value)}/></label>
    </div>
-   <Notice error={error}/>
-   {loading&&!data?<Loading/>:!data?.pagos.length?<Empty>No hay pagos al personal en este período.</Empty>:<TileGrid>{data.pagos.map(p=><Tile key={p.id_pago_personal} dim={p.anulado} title={p.empleado} subtitle={stamp(p.fecha_pago)} badge={<Badge value={p.estado}/>} amount={money(p.monto)}
+   {loading&&!data?<Loading text="Buscando los pagos"/>:error&&!data?null:!data?.pagos.length?<Empty>No hay pagos al personal en este período.</Empty>:<TileGrid>{data.pagos.map(p=><Tile key={p.id_pago_personal} dim={p.anulado} title={p.empleado} subtitle={stamp(p.fecha_pago)} badge={<Badge value={p.estado}/>} amount={money(p.monto)}
     fields={[['Concepto',p.concepto],['Método',p.metodo_pago],['Recibo',p.comprobante],['Egreso de caja','#'+p.id_movimiento]]}
     actions={<div className="tile-buttons"><button type="button" className="button small" onClick={()=>setSelected(p.id_pago_personal)}>Ver detalle</button><a className="button small" href={'#recibo-personal?id='+p.id_pago_personal}><Printer size={14}/>Recibo</a></div>}/>)}</TileGrid>}
   </section>
@@ -58,7 +59,7 @@ function NewPayment({employees,cash,onSaved}:{employees:Row[];cash:Row|null;onSa
   catch(err){setError((err as Error).message);const status=(err as any).status;if(status>=400&&status<500)attempt.current=null;}
   finally{inFlight.current=false;setBusy(false);}}
  return <section className="card"><h2>Registrar pago</h2>
-  {!cash?.caja&&<p className="muted">No hay una caja abierta. Registra un cobro o movimiento en Caja para abrirla antes de pagar al personal.</p>}
+  {cash&&!cash.caja&&<p className="muted">No hay una caja abierta. Registra un cobro o movimiento en Caja para abrirla antes de pagar al personal.</p>}
   <form onSubmit={submit}><div className="form-grid">
    <label>Empleado<select name="id_empleado" required defaultValue=""><option value="" disabled>Selecciona…</option>{employees.map(e=><option key={e.id_usuario} value={e.id_usuario}>{e.nombre} {e.apellido} · {e.rol}</option>)}</select></label>
    <label>Concepto<select name="concepto" required>{CONCEPTOS.map(c=><option key={c}>{c}</option>)}</select></label>
@@ -66,15 +67,15 @@ function NewPayment({employees,cash,onSaved}:{employees:Row[];cash:Row|null;onSa
    <label>Método de pago<select name="metodo_pago" value={method} onChange={e=>setMethod(e.target.value)}>{PAYMENT_METHODS.map(m=><option key={m}>{m}</option>)}</select></label>
    <label className="span-2">Observaciones<textarea name="observaciones" maxLength={2000} rows={2}/></label>
   </div>
-  <p id="staff-cash-hint" className={overCash||noCash?'notice':'muted'} role={overCash||noCash?'alert':undefined}>{method==='Efectivo'?cash?.caja?`Efectivo disponible en caja: ${money(cash.efectivo_disponible)}.${noCash?' No alcanza para ningún pago en efectivo: usa otro método o registra antes el efectivo que falta.':overCash?' El monto lo supera: el pago se rechazará.':''}`:'Sin caja abierta.':'Los pagos por '+method+' no se limitan al efectivo de la caja.'}</p>
+  <p id="staff-cash-hint" className={overCash||noCash?'notice':'muted'} role={overCash||noCash?'alert':undefined}>{method==='Efectivo'?cash?.caja?`Efectivo disponible en caja: ${money(cash.efectivo_disponible)}.${noCash?' No alcanza para ningún pago en efectivo: usa otro método o registra antes el efectivo que falta.':overCash?' El monto lo supera: el pago se rechazará.':''}`:cash?'Sin caja abierta.':'':'Los pagos por '+method+' no se limitan al efectivo de la caja.'}</p>
   <Notice error={error}/>
   <div className="form-footer"><button className="button primary" disabled={busy||!cash?.caja}>{busy?'Registrando…':'Registrar pago y emitir recibo'}</button></div></form>
  </section>;
 }
 
 function PaymentDetail({id,version,close,onVoid}:{id:number;version:number;close:()=>void;onVoid:(p:Row)=>void}){
- const {data:p,error,loading}=useLoad<Row>('/caja/personal/'+id,[version]);
- return <Modal title={'Pago al personal #'+id} onClose={close}><Notice error={error}/>{loading||!p?<Loading/>:<>
+ const {data:p,error,loading,retry}=useLoad<Row>('/caja/personal/'+id,[version]);
+ return <Modal title={'Pago al personal #'+id} onClose={close}><Notice error={error} retry={retry}/>{loading?<Loading shape="line"/>:!p?null:<>
   <div className="section-head"><div><h3>{p.empleado}</h3><p className="muted">{p.empleado_rol}</p></div><Badge value={p.estado}/></div>
   <dl className="clinical-facts">{([['Concepto',p.concepto],['Fecha',stamp(p.fecha_pago)],['Método',p.metodo_pago],['Monto',money(p.monto)],['Egreso de caja','Movimiento #'+p.id_movimiento+' · caja #'+p.id_cierre],['Comprobante',p.comprobante?`${p.tipo_comprobante} ${p.comprobante}`:'—'],['Registrado por',p.registrado_por||'—'],['Observaciones',p.observaciones||'—'],...(p.anulado?[['Anulado por',p.anulado_por||'—'],['Fecha de anulación',stamp(p.fecha_anulacion)],['Motivo',p.motivo_anulacion]]:[])] as [string,string][]).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
   <div className="form-footer"><a className="button" href={'#recibo-personal?id='+id} onClick={close}><FileText size={16}/>Ver recibo</a>{!p.anulado&&<button type="button" className="button danger" onClick={()=>{close();onVoid(p);}}><Ban size={16}/>Anular pago</button>}</div>
@@ -96,15 +97,14 @@ function VoidDialog({payment,close,done}:{payment:Row;close:()=>void;done:()=>vo
 
 /** Recibo imprimible (Imprimir / guardar PDF), con el mismo formato de los comprobantes de pacientes. */
 export function StaffReceipt({id}:{id:string}){
- const [data,setData]=useState<Row|null>(null),[error,setError]=useState('');
- useEffect(()=>{let active=true;setData(null);setError('');api<Row>('/caja/personal/'+encodeURIComponent(id)).then(d=>{if(active)setData(d);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[id]);
+ const {data,error,retry}=useLoad<Row>('/caja/personal/'+encodeURIComponent(id));
  const empresa:Row=data?.empresa||{};
  return <div className="receipt-preview"><header className="page-header receipt-controls"><div><span className="eyebrow">Pagos al personal</span><h1>Recibo de pago</h1><p>Revisa el recibo antes de imprimirlo o guardarlo como PDF.</p></div><div className="header-actions"><button type="button" className="button" onClick={()=>{if(history.length>1)history.back();else window.location.hash='pagos-personal';}}><ArrowLeft size={16}/>Volver</button><button className="button primary" disabled={!data} onClick={()=>window.print()}><Printer size={16}/>Imprimir / guardar PDF</button></div></header>
-  {error&&<div className="notice" role="alert">{error}</div>}
-  {!data&&!error&&<div className="loading" role="status">Preparando recibo…</div>}
+  <Notice error={error} retry={retry}/>
+  {!data&&!error&&<Loading text="Preparando el recibo" shape="block"/>}
   {data&&<article className="receipt-sheet" aria-label="Recibo de pago al personal">
    {data.anulado&&<div className="receipt-simulation">ANULADO · {data.motivo_anulacion}</div>}
-   <header className="receipt-company"><div><img src="/images/logo_sin_fondo.png" alt="Dentino"/><h2>Dentino · Clínica odontológica</h2><p>Razón social: {empresa.razon_social||'Por configurar'}<br/>Dirección: {empresa.direccion||'Por configurar'}<br/>Teléfono: {empresa.telefono||'Por configurar'}</p></div><div className="receipt-number"><strong>RUC: {empresa.ruc||'Por configurar'}</strong><h2>RECIBO DE PAGO</h2><span>{data.comprobante||'Sin número'}</span></div></header>
+   <header className="receipt-company"><div><BrandLogo/><p>Razón social: {empresa.razon_social||'Por configurar'}<br/>Dirección: {empresa.direccion||'Por configurar'}<br/>Teléfono: {empresa.telefono||'Por configurar'}</p></div><div className="receipt-number"><strong>RUC: {empresa.ruc||'Por configurar'}</strong><h2>RECIBO DE PAGO</h2><span>{data.comprobante||'Sin número'}</span></div></header>
    <section className="receipt-customer"><div><span>PAGADO A</span><strong>{data.empleado}</strong><p>DNI: {data.empleado_dni||'—'}<br/>Cargo: {data.empleado_rol}</p></div><div><span>FECHA DE PAGO</span><strong>{stamp(data.fecha_pago)}</strong><p>Moneda: soles (PEN)<br/>Método de pago: {data.metodo_pago}<br/>Egreso de caja: movimiento #{data.id_movimiento}</p></div></section>
    <table className="receipt-lines"><thead><tr><th>Cant.</th><th>Concepto</th><th>Importe</th></tr></thead><tbody><tr><td>1</td><td><strong>{data.concepto}</strong>{data.observaciones&&<small>{data.observaciones}</small>}</td><td>{money(data.monto)}</td></tr></tbody></table>
    <div className="receipt-bottom"><section><h3>Firmas</h3><p className="receipt-signatures"><span>Entregué conforme<br/>{data.registrado_por||''}</span><span>Recibí conforme<br/>{data.empleado}</span></p></section><dl className="receipt-totals"><div className="receipt-grand-total"><dt>TOTAL PAGADO</dt><dd>{money(data.monto)}</dd></div></dl></div>

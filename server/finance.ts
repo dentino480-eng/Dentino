@@ -43,12 +43,12 @@ financeRouter.post('/movimiento',async(req,res)=>{const {tipo_movimiento,metodo_
  res.status(repeated?200:201).json({ok:true,repetido:repeated});});
 // Cierre manual (Administrador y Recepcionista, que cierra su turno): se cuenta el efectivo y la caja queda cerrada; el siguiente movimiento abre otra.
 // La diferencia compara lo contado con el efectivo esperado, no con el saldo total (tarjeta y transferencia no están en el cajón).
-financeRouter.post('/cerrar',async(req,res)=>{const real=money(req.body.monto_cierre_real);
+financeRouter.post('/cerrar',async(req,res)=>{const real=money(req.body.monto_cierre_real),nota=req.body.nota??'';if(typeof nota!=='string'||nota.trim().length>500)fail(400,'La nota no puede superar 500 caracteres');
  res.json(await transaction(async db=>{
   const caja=(await rows("SELECT id_cierre FROM caja_cierres WHERE estado='Abierta' ORDER BY id_cierre DESC LIMIT 1 FOR UPDATE",[],db))[0]||fail(409,'No hay ninguna caja abierta para cerrar');
   const resumen=await calcularResumenCaja({id_cierre:caja.id_cierre},db,{bloquear:true});
   const diferencia=Math.round((real-resumen.efectivo_disponible)*100)/100;
-  await exec("UPDATE caja_cierres SET estado='Cerrada',fecha_cierre=CURRENT_TIMESTAMP,monto_cierre_calculado=?,monto_cierre_real=?,diferencia=?,cierre_automatico=0 WHERE id_cierre=?",[resumen.saldo,real,diferencia,caja.id_cierre],db);
+  await exec("UPDATE caja_cierres SET estado='Cerrada',fecha_cierre=CURRENT_TIMESTAMP,monto_cierre_calculado=?,monto_cierre_real=?,diferencia=?,nota=?,cierre_automatico=0 WHERE id_cierre=?",[resumen.saldo,real,diferencia,nota.trim()||null,caja.id_cierre],db);
   await audit(req,'caja',caja.id_cierre,'cierre',db);
   return {id_cierre:caja.id_cierre,saldo:resumen.saldo,efectivo_esperado:resumen.efectivo_disponible,monto_cierre_real:real,diferencia};
  }));});

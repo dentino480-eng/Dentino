@@ -60,6 +60,8 @@ export function toPostgres(sql:string,params:unknown[]=[]):{text:string;values:u
  const text=code.replace(/\u0000(\d+)\u0000/g,(_m,n)=>literals[Number(n)]);
  return {text,values};
 }
+/** Expresión SQL sin tildes ni eñes, para que «rios» encuentre a «Ríos» (MySQL ya lo hacía; PostgreSQL no). Se aplica a los dos lados del LIKE. */
+export const sinTildes=(expr:string)=>`translate(${expr},'áàäâãéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ','aaaaaeeeeiiiiooooouuuuncaaaaaeeeeiiiiooooouuuunc')`;
 // Códigos de error de PostgreSQL -> códigos de MySQL que ya maneja la aplicación.
 const errorCodes:Record<string,string>={'23505':'ER_DUP_ENTRY','23503':'ER_ROW_IS_REFERENCED_2','22001':'ER_DATA_TOO_LONG','23502':'ER_BAD_NULL_ERROR','23514':'ER_CHECK_CONSTRAINT_VIOLATED','40P01':'ER_LOCK_DEADLOCK','40001':'ER_LOCK_DEADLOCK'};
 async function run(sql:string,params:unknown[],db:DB){

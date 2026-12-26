@@ -52,3 +52,6 @@ export function resumir(movimientos:MovimientoCaja[],apertura=0,filtro:FiltroCaj
  };
 }
 
+
+/** Suma del cajón al cerrar: cantidad de billetes de cada valor más las monedas en soles. */
+export const contarEfectivo=(billetes:Record<string,number>,monedas:number)=>soles(Object.entries(billetes).reduce((sum,[valor,n])=>sum+Number(valor)*100*n,cents(monedas)));
