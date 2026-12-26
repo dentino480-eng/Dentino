@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {FileText,Plus,Users,Wallet,Stethoscope,Check} from 'lucide-react';
 import {api} from './api';
 import {CurvedPhoto} from './CurvedPhoto';
+import {Snow,useSeason} from './Season';
 import {type Row} from '../shared/modules';
 import {type User,money,date,go,useLoad,Notice,Empty,Loading,Header,Badge} from './ui';
 // Inicio según el rol: qué toca ahora (siguiente paciente o cobro), las citas del día con sus acciones y lo que falta resolver;
@@ -25,12 +26,12 @@ export function Dashboard({user}:{user:User}){
  // Recepción ve primero a quién cobrar antes de que se vaya; los demás, a quién le toca.
  const charge:Row|undefined=user.rol==='Recepcionista'?unpaid[0]:undefined,next:Row|undefined=charge?undefined:open[0];
  const hour=(c:Row)=>String(c.hora).slice(0,5),treatLink=(c:Row)=>'#historial?'+new URLSearchParams({id:String(c.id_paciente),tab:'planes',flujo:'1'});
- const heading=new Date().toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long'}).replace(',','');
+ const season=useSeason(),heading=new Date().toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long'}).replace(',','');
  const done=(data?.today||[]).filter((c:Row)=>c.estado==='Atendida').length;
- return <><Header heading={'Hola, '+user.nombre} description="">{!readOnly&&<button className="button primary" onClick={()=>go('citas?crear=1')}><Plus size={17}/>Nueva cita</button>}</Header>
+ return <><Header heading={(season==='navidad'?'Felices fiestas, ':'Hola, ')+user.nombre} description="">{!readOnly&&<button className="button primary" onClick={()=>go('citas?crear=1')}><Plus size={17}/>Nueva cita</button>}</Header>
   <Notice error={error||actionError} retry={retry}/>{notice&&<div className="success" role="status"><Check size={16}/>{notice}</div>}
   {loading&&!data?<Loading text="Buscando las citas de hoy" shape="home"/>:data&&<>
-   <section className="now-panel">
+   <section className="now-panel"><Snow/>
     <div className="now-copy">
      {charge?<><h2>Cobra a {charge.paciente} antes de que se vaya</h2><p>Ya terminó su atención con {charge.doctor} y todavía no registra un pago hoy{charge.invitado?'. Es un invitado: pídele también sus datos':''}.</p><div className="now-actions"><a className="button mint" href={payLink(charge,true)}>Cobrar</a>{Boolean(charge.invitado)&&<a className="button on-deep" href={'#invitados?id='+charge.id_paciente}>Registrar sus datos</a>}<a className="button on-deep" href="#agenda">Ver la agenda</a></div></>
      :next?<><h2>Sigue {next.paciente}, a las {hour(next)}</h2><p>{next.motivo||'Consulta odontológica'}{doctor?'':', con '+next.doctor}.</p><div className="now-actions">{readOnly?<a className="button mint" href={'#historial?id='+next.id_paciente}>Ver su ficha</a>:<button type="button" className="button mint" disabled={busy===next.id_cita} onClick={()=>setState(next,'Atendida')}>{canTreat?'Atender':'Marcar atendida'}</button>}<a className="button on-deep" href="#agenda">{doctor?'Ver mi agenda':'Ver en la agenda'}</a></div></>

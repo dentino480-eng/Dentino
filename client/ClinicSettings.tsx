@@ -1,6 +1,8 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {Check,ExternalLink,X} from 'lucide-react';
 import {api} from './api';
+import {BrandMark} from './BrandMark';
+import {setSeason,Snow} from './Season';
 import {Header,Loading,Notice,date,localIso} from './ui';
 type Block={clave:string;titulo:string;contenido:string};
 type Mail={configurado:boolean;enviados:number;pendientes:number;fallidos:number;ultimos_fallidos?:{asunto:string;destinatario:string;intentos:number;ultimo_error?:string}[]};
@@ -16,12 +18,17 @@ export function ClinicSettings(){
  const edit=(clave:string,field:'titulo'|'contenido',value:string)=>{touch();setBlocks(list=>list!.map(b=>b.clave===clave?{...b,[field]:value}:b));};
  async function save(e:FormEvent){e.preventDefault();if(busy||!values||!blocks)return;setBusy(true);setError('');setSaved(false);
   try{setValues(await api<Record<string,string>>('/configuracion','PUT',values));await api('/configuracion/pagina','PUT',blocks);setSaved(true);setDirty(false);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
+ // El interruptor se guarda solo: no espera al botón ni toca los demás cambios sin guardar.
+ async function toggleSeason(){if(busy||!values)return;const temporada=values.temporada?'':'navidad';setBusy(true);setError('');try{await api('/configuracion','PUT',{temporada});setValues(v=>({...v,temporada}));setSeason(temporada);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}
  if(!values||!blocks)return <><Header heading="Clínica" description=""/><Notice error={error} retry={()=>{setError('');setAttempt(n=>n+1);}}/>{!error&&<Loading text="Abriendo los datos de la clínica" shape="form"/>}</>;
  const input=(key:string,text:string,help='',props:React.InputHTMLAttributes<HTMLInputElement>={})=><label key={key}>{text}<input value={values[key]||''} maxLength={250} inputMode={digits.test(key)?'numeric':undefined} onChange={e=>set(key,e.target.value)} {...props}/>{help&&<small>{help}</small>}</label>;
  const days=(values.dias_cerrados||'').split(',').map(d=>d.trim()).filter(Boolean).sort(),setDays=(list:string[])=>set('dias_cerrados',[...new Set(list)].sort().join(','));
  const hero=blocks.find(b=>b.clave==='hero_titulo'),services=blocks.filter(b=>b.clave!=='hero_titulo');
  return <><Header heading="Clínica" description="Lo que dejes vacío no aparece en tu página ni en los comprobantes."/>
   <form className="file-grid settings-form" onSubmit={save}><div className="file-main">
+   <section><h2>Decoración de temporada</h2><p className="muted">Viste tu página y el sistema para una fecha especial. Las fichas, la caja y los comprobantes siguen igual.</p>
+    <div className="season-row"><BrandMark size={44} festive/><div><strong id="season-navidad">Navidad</strong><small>Gorro en el logo, luces en la foto y copos de nieve</small></div><button type="button" role="switch" className="switch" aria-checked={Boolean(values.temporada)} aria-labelledby="season-navidad" disabled={busy} onClick={toggleSeason}><i/></button></div>
+    <p className="muted" role="status">{values.temporada?'Encendida. Los demás la ven al abrir o recargar.':'Apagada. Se ve el diseño de siempre.'}</p></section>
    <section><h2>Datos de la clínica</h2><div className="form-grid">{input('razon_social','Razón social','Sale en los comprobantes')}{input('ruc','RUC','11 dígitos')}{input('direccion','Dirección')}{input('telefono','Teléfono')}{input('whatsapp','WhatsApp','Con código de país: 51987654321. Activa el botón en tu página')}{input('correo','Correo','',{type:'email'})}</div></section>
    <section><h2>Horario de la agenda</h2><div className="form-grid hours">{input('agenda_inicio','Abre','Vacío: 09:00',{type:'time'})}{input('agenda_fin','Cierra','Vacío: 20:00',{type:'time'})}{input('almuerzo_inicio','Almuerzo desde','Vacío: 13:00',{type:'time'})}{input('almuerzo_fin','Hasta','Vacío: 14:00',{type:'time'})}</div>
     <div className="form-grid"><label className="full">Horario que lee el paciente<input value={values.horario||''} maxLength={200} onChange={e=>set('horario',e.target.value)}/><small>Escríbelo como quieras que salga en tu página</small></label></div>
@@ -33,7 +40,7 @@ export function ClinicSettings(){
    <section><h2>Caja</h2><div className="form-grid">{input('limite_egreso','Gasto máximo sin PIN, en soles','Si Recepción registra un gasto mayor, se pide el PIN de un administrador. Vacío: S/ 100',{inputMode:'decimal',maxLength:9})}</div></section>
    {mail&&<section><h2>Correos</h2><p>{mail.configurado?`El envío funciona. Enviados: ${mail.enviados}. En espera: ${mail.pendientes}. Con error: ${mail.fallidos}.`:'El envío de correos no está activado, así que los comprobantes y avisos no salen por correo.'}</p>{!mail.configurado&&<p className="muted">Para activarlo, quien instaló el sistema debe completar SMTP_HOST, SMTP_PORT, SMTP_FROM y las credenciales.</p>}
     {Boolean(mail.ultimos_fallidos?.length)&&<ul className="mail-failed">{mail.ultimos_fallidos!.map((m,i)=><li key={i}><strong>{m.asunto}</strong>, para {m.destinatario}. {m.intentos===1?'1 intento':m.intentos+' intentos'}: {m.ultimo_error||'error desconocido'}</li>)}</ul>}</section>}
-  </div><aside className="file-side settings-side"><h2 className="chart-title">Así se verá tu portada</h2><div className="hero-preview"><div><strong>{hero?.titulo||'Tu título'}</strong><p>{hero?.contenido}</p></div><img src="/images/sm/clinica-4.jpg" alt="Consultorio de la clínica"/></div>
+  </div><aside className="file-side settings-side"><h2 className="chart-title">Así se verá tu portada</h2><div className="hero-preview"><Snow/><div><strong>{hero?.titulo||'Tu título'}</strong><p>{hero?.contenido}</p></div><img src="/images/sm/clinica-4.jpg" alt="Consultorio de la clínica"/></div>
    <div className={'settings-save'+(dirty?' dirty':'')}><Notice error={error}/>{saved&&<div className="success" role="status"><Check size={16}/>Cambios guardados.</div>}<button className="button primary" disabled={busy||!dirty}>{busy?'Guardando…':dirty?'Guardar cambios':'Todo guardado'}</button></div>
    <a className="button" href="#pagina" target="_blank" rel="noopener">Abrir la página<ExternalLink size={16}/></a></aside></form></>;
 }

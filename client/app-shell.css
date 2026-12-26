@@ -875,3 +875,32 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--c-focus);outline-of
  .sk-teeth{grid-template-columns:repeat(8,minmax(0,1fr))}
  .load-error{padding:22px}
 }
+
+/* ---- Decoración de temporada ---- */
+.snow{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.snow i{position:absolute;inset:-620px 0 0;background:url(/images/copos-grandes.svg) 0 0/420px 620px;animation:snowfall 40s linear infinite}
+.snow i+i{background:url(/images/copos-chicos.svg) 90px 0/300px 620px;opacity:.7;animation-duration:64s}
+@keyframes snowfall{to{transform:translateY(620px)}}
+.now-panel,.pub-hero,.hero-preview{position:relative}
+.now-panel>.snow{opacity:.5}
+.now-copy,.pub-hero-copy,.hero-preview>div:not(.snow),.hero-preview img{position:relative}
+.brand-img.with-hat{overflow:visible;margin-top:8px}
+.topbar-brand .with-hat{width:29px;height:32px}
+.curved-light.lights path{stroke:#0F4F49;stroke-width:3}
+.curved-light.lights .bulbs{stroke:#FFC94D;stroke-width:15;stroke-linecap:round}
+.curved-light.lights .bulbs:nth-child(3){stroke:#D93B45}
+.curved-light.lights .bulbs:nth-child(4){stroke:#2FAE97}
+.curved-light.lights .bulbs:nth-child(5){stroke:#fff}
+@keyframes twinkle{50%{opacity:.45}}
+.bulbs{animation:twinkle 2.8s ease-in-out infinite}
+.bulbs:nth-child(2n){animation-delay:1.4s}
+p.season-wish.season-wish.season-wish{margin:0;font-size:16px;font-weight:600;color:var(--c-plum)}
+.pub-nav .with-hat{margin-top:12px}
+.season-row{display:flex;align-items:center;gap:16px;margin:14px 0 10px;padding:16px 0;border-block:1px solid var(--c-line)}
+.season-row>div{flex:1;min-width:0}
+.season-row strong,.season-row small{display:block}
+.switch{flex:none;display:flex;align-items:center;justify-content:flex-end;min-width:64px;min-height:44px;padding:0;border:0;background:none;cursor:pointer}
+.switch i{width:56px;height:32px;border-radius:16px;background:radial-gradient(circle at 16px 16px,#fff 11.5px,transparent 12.5px) var(--c-text-muted)}
+.switch[aria-checked=true] i{background:radial-gradient(circle at 40px 16px,#fff 11.5px,transparent 12.5px) var(--c-action)}
+@media (prefers-reduced-motion:reduce){.snow i,.bulbs{animation:none}}
+@media print{.snow{display:none}}

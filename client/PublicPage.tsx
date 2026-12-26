@@ -1,6 +1,7 @@
 import {useEffect,useState,type MouseEvent,type ReactNode} from 'react';
 import {BrandLogo} from './BrandMark';
 import {CurvedPhoto} from './CurvedPhoto';
+import {Snow,useSeason} from './Season';
 import {ArrowUpRight,HeartPulse,Sparkles,ShieldCheck,Phone,MessageCircle,MapPin,Clock,Mail,CalendarCheck,Stethoscope,Smile,Baby,Syringe,Gem,Crown,ArrowRight} from 'lucide-react';
 import {api} from './api';
 import {ContactForm} from './PublicContact';
@@ -36,7 +37,7 @@ function Fact({icon,label,href,external,children}:{icon:ReactNode;label:string;h
 // Página pública. Todo lo que se muestra sale de la base (Configuración de la clínica, contenido público, promociones y catálogo);
 // lo que no está configurado simplemente no aparece: no se inventan datos de contacto, profesionales ni precios.
 export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
- const [data,setData]=useState<Row|null>(null),[loadError,setLoadError]=useState('');
+ const season=useSeason(),[data,setData]=useState<Row|null>(null),[loadError,setLoadError]=useState('');
  useEffect(()=>{let active=true;api<Row>('/publico').then(r=>{if(active)setData(r);}).catch(e=>{if(active)setLoadError(e.message);});return()=>{active=false;};},[]);
  const sections:Row[]=data?.sections||[],promotions:Row[]=data?.promotions||[],treatments:Treatment[]=Array.isArray(data?.treatments)?data!.treatments.filter((t:any)=>t&&typeof t.categoria==='string'):[],c:Record<string,string>=data?.contact||{};
  const get=(key:string,field='titulo')=>sections.find(s=>s.seccion_key===key)?.[field]||'';
@@ -63,7 +64,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
   <header className="pub-nav">
    <div className="pub-wrap pub-nav-in">
     <a className="pub-brand" href="#inicio" aria-label="Dental Dentino, inicio">
-     <BrandLogo/>
+     <BrandLogo festive/>
     </a>
     <nav className="pub-links" aria-label="Secciones de la página">
      {services.length>0&&<a href="#servicios" onClick={jump('servicios')}>Servicios</a>}
@@ -81,7 +82,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
   {(error||loadError)&&<div className="pub-wrap"><div className="notice" role="alert">{error||loadError}</div></div>}
 
   <main id="contenido">
-   <section className="pub-hero" id="inicio">
+   <section className="pub-hero" id="inicio"><Snow/>
     <div className="pub-hero-copy">
      <h1>{get('hero_titulo')||'Tu sonrisa en manos de expertos'}</h1>
      <p className="pub-lead">{get('hero_titulo','contenido')||'Te explicamos cada paso y acordamos contigo el plan antes de empezar. Sin prisas y sin sorpresas.'}</p>
@@ -91,6 +92,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
       {tel&&!wa&&<a className="pub-btn pub-btn-ghost" href={tel}><Phone size={16} aria-hidden="true"/>Llamar</a>}
       {!tel&&!wa&&services.length>0&&<a className="pub-btn pub-btn-ghost" href="#servicios" onClick={jump('servicios')}>Ver servicios</a>}
      </div>
+     {season==='navidad'&&<p className="season-wish">Felices fiestas de parte de todo el equipo.</p>}
     </div>
     <CurvedPhoto id="curva-portada" position="50% 62%" alt="Consultorio de la clínica con paneles de madera y luz cálida" priority/>
    </section>
@@ -164,7 +166,7 @@ export function PublicPage({onLogin,error}:{onLogin:()=>void;error:string}){
    <svg className="pub-footer-curve" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0,70 C260,140 520,-20 860,38 C1110,80 1270,96 1440,34 L1440,121 L0,121 Z"/><path className="pub-footer-light" d="M0,70 C260,140 520,-20 860,38 C1110,80 1270,96 1440,34" vectorEffect="non-scaling-stroke"/></svg>
    <div className="pub-wrap">
     <div className="pub-footer-in">
-     <div className="pub-footer-brand"><BrandLogo tone="light"/><p>{name}{c.ruc&&<><br/>RUC {c.ruc}</>}</p></div>
+     <div className="pub-footer-brand"><BrandLogo tone="light" festive/><p>{name}{c.ruc&&<><br/>RUC {c.ruc}</>}</p></div>
      {(address||hours)&&<div><h2>Visítanos</h2>{address&&<p>{address}</p>}{hours&&<p>{schedule.map((line:string)=><span key={line}>{line}</span>)}</p>}{route&&<a href={route} target="_blank" rel="noopener noreferrer">Cómo llegar</a>}</div>}
      <div><h2>Habla con nosotros</h2>{wa&&<a href={wa} target="_blank" rel="noopener noreferrer">Escríbenos por WhatsApp</a>}{phone&&(callHref?<a href={callHref}>{phone}</a>:<p>{phone}</p>)}{email&&<a href={'mailto:'+email}>{email}</a>}<a href="#contacto" onClick={jump('contacto')}>Pedir cita</a></div>
      <nav aria-label="Enlaces del pie"><h2>La clínica</h2>{services.length>0&&<a href="#servicios" onClick={jump('servicios')}>Servicios</a>}{treatments.length>0&&<a href="#tratamientos" onClick={jump('tratamientos')}>Tratamientos</a>}<a href="#galeria" onClick={jump('galeria')}>Fotos de la clínica</a><button type="button" className="pub-link" onClick={onLogin}>Acceso al equipo</button></nav>

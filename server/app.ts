@@ -58,7 +58,7 @@ async function currentUser(req:express.Request){
  if(!row||(req.session.pwd&&req.session.pwd!==stamp)){delete req.session.user;delete req.session.pwd;return null;}
  req.session.pwd??=stamp;user.rol=row.rol;user.cambio_clave_pendiente=row.cambio_clave_pendiente;return user;
 }
-app.get('/api/auth/me',async(req,res)=>{req.session.csrf??=randomBytes(32).toString('hex');res.json({user:await currentUser(req),csrf:req.session.csrf});});
+app.get('/api/auth/me',async(req,res)=>{req.session.csrf??=randomBytes(32).toString('hex');res.json({user:await currentUser(req),csrf:req.session.csrf,temporada:(await rows("SELECT valor FROM configuracion_clinica WHERE clave='temporada'"))[0]?.valor||''});});
 app.use('/api',(req,_res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)){const origin=req.headers.origin;if(origin&&origin!==process.env.APP_ORIGIN&&!(process.env.ADDITIONAL_ORIGINS||'').split(',').map(s=>s.trim()).includes(origin)&&origin!==`http://127.0.0.1:${process.env.PORT||3001}`)fail(403,'Origen no permitido');if(!req.session.csrf||req.headers['x-csrf-token']!==req.session.csrf)fail(403,'Sesión de formulario inválida. Recarga la página.');}next();});
 app.post('/api/publico/solicitud',rateLimit({windowMs:60*60*1000,limit:5,message:{error:'Demasiadas solicitudes. Intenta de nuevo más tarde.'}}),contactRequest);
 // Todas las encuestas salen de la misma tablet: el límite es mayor que el del formulario de contacto.

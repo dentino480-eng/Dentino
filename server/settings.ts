@@ -2,8 +2,9 @@ import {Router,type Request,type Response} from 'express';
 import {rows,exec,transaction,pool,type DB} from './db.js';
 import {fail,audit} from './resources.js';
 import {enqueueMail} from './mailer.js';
+import {seasons} from '../shared/seasons.js';
 // Datos de la clínica (comprobantes y página pública) y solicitudes de contacto del formulario público.
-export const settingKeys=['razon_social','ruc','direccion','telefono','correo','whatsapp','horario','mapa_url','limite_egreso','agenda_inicio','agenda_fin','almuerzo_inicio','almuerzo_fin','dias_cerrados'] as const;
+export const settingKeys=['razon_social','ruc','direccion','telefono','correo','whatsapp','horario','mapa_url','limite_egreso','agenda_inicio','agenda_fin','almuerzo_inicio','almuerzo_fin','dias_cerrados','temporada'] as const;
 const rules:Record<string,{max:number;test?:RegExp;message?:string}>={
  razon_social:{max:150},
  ruc:{max:11,test:/^\d{11}$/,message:'El RUC debe tener 11 dígitos'},
@@ -20,6 +21,8 @@ const rules:Record<string,{max:number;test?:RegExp;message?:string}>={
  almuerzo_fin:{max:5,test:/^([01]\d|2[0-3]):[0-5]\d$/,message:'Fin del almuerzo: usa el formato HH:MM, por ejemplo 14:00'},
  // Feriados y vacaciones de la clínica: fechas AAAA-MM-DD separadas por comas. Esos días la agenda no ofrece horarios.
  dias_cerrados:{max:400,test:/^\d{4}-\d{2}-\d{2}(,\s*\d{4}-\d{2}-\d{2})*$/,message:'Días cerrados: fechas AAAA-MM-DD separadas por comas, por ejemplo 2026-12-25,2027-01-01'},
+ // Decoración de temporada encendida. Vacío: el diseño de siempre.
+ temporada:{max:20,test:new RegExp('^('+seasons.join('|')+')$'),message:'Esa decoración no existe'},
  mapa_url:{max:800,test:/^https:\/\/(www\.google\.com\/maps\/embed|maps\.google\.com\/maps)[A-Za-z0-9%&=._~:/?#@!$'()*+,;-]*$/,message:'Pega solo la URL del mapa (https://www.google.com/maps/embed?...), no el código HTML'}
 };
 export async function loadSettings(db:DB=pool){

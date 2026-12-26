@@ -46,6 +46,8 @@ const migrations:{version:string;sql:string[]}[]=[
   'ALTER TABLE pacientes ADD CONSTRAINT pacientes_datos_completos CHECK (invitado=1 OR (dni IS NOT NULL AND sexo IS NOT NULL))',
   `UPDATE dentino_columns SET "IS_NULLABLE"='YES' WHERE "TABLE_NAME"='pacientes' AND "COLUMN_NAME" IN ('fecha_nacimiento','direccion')`,
  ]},
+ // Estrena la decoración de Navidad encendida; se apaga en Configuración, Clínica.
+ {version:'20261226_navidad',sql:["INSERT INTO configuracion_clinica(clave,valor) VALUES ('temporada','navidad') ON CONFLICT (clave) DO NOTHING"]},
 ];
 export async function migrate(){
  const present=await rows("SELECT to_regclass('dentino_migrations') t");
