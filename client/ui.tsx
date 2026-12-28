@@ -5,7 +5,8 @@ import {Wall} from './Loading';
 import {Tile,TileGrid} from './Tiles';
 import {label,type Row} from '../shared/modules';
 export type User={id_usuario?:number;cambio_clave_pendiente?:number;nombre:string;apellido:string;rol:string;correo:string};
-export type Option={id:number;label:string};
+/** `oculta`: desactivada en Listas; no se ofrece al elegir, pero sigue dando nombre a los registros que ya la usan. */
+export type Option={id:number;label:string;oculta?:number};
 export const money=(n:unknown)=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(n||0));
 export const date=(n:unknown)=>n?String(n).slice(0,10).split('-').reverse().join('/'): '—';
 export const localIso=(d=new Date())=>d.toLocaleDateString('en-CA');

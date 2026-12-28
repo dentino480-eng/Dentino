@@ -234,6 +234,11 @@ assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.i
    const todos=await admin('/api/opciones/pacientes');const uno=todos.data[0];
    assert.ok((await admin('/api/opciones/pacientes?q='+encodeURIComponent(String(uno.label).slice(0,5)))).data.some((o:any)=>o.id===uno.id),'la búsqueda del servidor debe encontrar al paciente');
    assert.deepEqual((await admin('/api/opciones/pacientes?id='+uno.id)).data.map((o:any)=>o.id),[uno.id]);
+   // Una opción oculta en Listas viene marcada para que los formularios no la ofrezcan, sin perder su nombre.
+   const lista=await admin('/api/recursos/categorias-tratamientos','POST',{nombre_categoria:'Categoría de prueba oculta'});assert.equal(lista.status,201,JSON.stringify(lista.data));
+   const opcion=async()=>(await admin('/api/opciones/categorias-tratamientos')).data.find((o:any)=>o.id===lista.data.id);
+   assert.equal((await opcion()).oculta,0);assert.equal((await admin('/api/recursos/categorias-tratamientos/'+lista.data.id,'PUT',{estado:'Inactivo'})).status,200);
+   assert.deepEqual(await opcion(),{id:lista.data.id,label:'Categoría de prueba oculta',oculta:1});
    // Días cerrados de la clínica: ese día no se agenda.
    assert.equal((await admin('/api/configuracion','PUT',{dias_cerrados:'2027-05-10'})).status,200);
    assert.equal((await admin('/api/recursos/citas','POST',{id_paciente:patientId,id_doctor:2,fecha:'2027-05-10',hora:'10:00',id_categoria_cita:1,motivo:'Feriado',estado:'Pendiente'})).status,409);
