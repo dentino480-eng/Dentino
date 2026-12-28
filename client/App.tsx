@@ -37,8 +37,8 @@ const patients=()=>import('./Patients');
 const NewPatient=lazy(()=>patients().then(m=>({default:m.NewPatient}))),PatientData=lazy(()=>patients().then(m=>({default:m.PatientData}))),FirstVisit=lazy(()=>patients().then(m=>({default:m.FirstVisit}))),Budget=lazy(()=>patients().then(m=>({default:m.Budget})));
 const History=lazy(()=>import('./PatientFile').then(m=>({default:m.History})));
 // Secciones exclusivas de Administrador (el servidor también las bloquea).
-// La Recepcionista también cobra: entra a Caja y a Comprobantes (el servidor limita lo demás: anular, borrar, historial y correo).
-const cashierRoutes=['caja','comprobante','comprobantes'];
+// La Recepcionista también cobra: entra a Caja, a Comprobantes y a Solicitudes (el servidor limita lo demás: anular, borrar, historial y correo).
+const cashierRoutes=['caja','comprobante','comprobantes','solicitudes'];
 const adminRoutes=['pagos-personal','recibo-personal','caja','comprobante','comprobantes','configuracion','categorias','usuarios','usuario-detalle','inventario','movimientos-inventario','proveedores','tratamientos','especialidades','promociones','solicitudes','auditoria','opiniones'];
 function NoAccess(){return <div className="no-access"><ShieldCheck size={36}/><h1>Esta sección no está disponible para tu rol</h1><p>Si necesitas acceder, pide a un administrador que revise tus permisos.</p><a className="button primary" href="#dashboard">Volver al inicio</a></div>;}
 export function App(){const [user,setUser]=useState<User|null>(null),[ready,setReady]=useState(false),[startup,setStartup]=useState(''),[route,setRoute]=useState(location.hash.slice(1)||'inicio'),[mobile,setMobile]=useState(false);const [modules,setModules]=useState<Module[]>([]);

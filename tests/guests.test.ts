@@ -72,6 +72,12 @@ test('Invitados: cita sin registro, permisos, registro, unión con una ficha y r
   const rita=await desk('/recursos/pacientes','POST',corto);assert.equal(rita.status,201,JSON.stringify(rita.data));
   assert.equal((await desk('/recursos/pacientes/'+rita.data.id,'PUT',{fecha_nacimiento:'1990-01-01'})).status,200);assert.equal((await desk('/recursos/pacientes/'+rita.data.id,'PUT',{fecha_nacimiento:'',direccion:''})).status,200);
   for(const falta of ['dni','sexo','telefono'])assert.equal((await desk('/recursos/pacientes','POST',{...corto,dni:'71234598',[falta]:''})).status,400);
+  // Cada semana: mismo día y hora, también al cambiar de mes; la fecha ocupada se salta y se avisa.
+  const semanal={id_paciente:rita.data.id,id_doctor:2,fecha:'2027-04-20',hora:'16:00',estado:'Pendiente',motivo:'Prótesis'};
+  assert.equal((await desk('/recursos/citas','POST',{...semanal,fecha:'2027-05-04'})).status,201);
+  const serie=await desk('/recursos/citas','POST',{...semanal,repetir_meses:'semana',repetir_veces:'4'});assert.equal(serie.status,201,JSON.stringify(serie.data));assert.deepEqual(serie.data.omitidas,['2027-05-04']);
+  assert.deepEqual((await desk('/recursos/citas?size=200&id_paciente='+rita.data.id)).data.data.map((c:any)=>String(c.fecha).slice(0,10)).sort(),['2027-04-20','2027-04-27','2027-05-04','2027-05-11']);
+  assert.equal((await desk('/recursos/citas','POST',{...semanal,hora:'17:00',repetir_meses:'semana',repetir_veces:'13'})).status,400);assert.equal((await desk('/recursos/citas','POST',{...semanal,hora:'17:00',repetir_meses:'2',repetir_veces:'3'})).status,400);
   const ana=(await desk('/invitados','POST',{...cita,nombre:'Ana Paz',telefono:'976900200',fecha:'2027-03-04'})).data.id_paciente;assert.equal((await desk(`/invitados/${ana}/registrar`,'POST',{...corto,nombre:'Ana',apellido:'Paz',dni:'71234597'})).status,200);
   // La base también lo exige: nadie queda registrado sin sus datos.
   await assert.rejects(db.execute('UPDATE pacientes SET invitado=0 WHERE id_paciente=?',[gone.id_paciente]));

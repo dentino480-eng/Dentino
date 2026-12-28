@@ -165,7 +165,11 @@ test('Flujos de Dentino sobre una base aislada: auth, permisos, clínica, caja, 
   const publicTreatments=(await visitor('/api/publico')).data.treatments;assert.ok(Array.isArray(publicTreatments));// Ahora solo se publican las categorías marcadas «Mostrar en la página pública» (aquí ninguna), sin precios.
 assert.ok(publicTreatments.every((t:any)=>typeof t.categoria==='string'&&Array.isArray(t.ejemplos)&&!('precio_base' in t)&&!t.ejemplos.some((e:string)=>/retirado|demo/i.test(e))));
   assert.equal((await visitor('/api/publico/solicitud','POST',{nombre:'Visitante',telefono:'999111222',mensaje:'Quisiera una cita'})).status,201);assert.equal((await visitor('/api/publico/solicitud','POST',{nombre:'Bot',correo:'bot@example.com',mensaje:'spam spam',sitio_web:'http://spam'})).status,201);assert.equal((await visitor('/api/publico/solicitud','POST',{nombre:'X',mensaje:'hola'})).status,400);
-  assert.equal((await admin('/api/recursos/solicitudes')).data.total,1);assert.equal((await receptionist('/api/recursos/solicitudes')).status,403);
+  assert.equal((await admin('/api/recursos/solicitudes')).data.total,1);const pedidos=await receptionist('/api/recursos/solicitudes');assert.equal(pedidos.data.total,1);
+  // Recepción ve y responde las solicitudes, pero no las borra; los doctores no entran.
+  const pedido='/api/recursos/solicitudes/'+pedidos.data.data[0].id_solicitud;assert.equal((await receptionist(pedido,'PUT',{estado:'Atendida'})).status,200);assert.equal((await receptionist(pedido)).data.estado,'Atendida');
+  assert.equal((await receptionist(pedido,'DELETE')).status,403);assert.equal((await doctor('/api/recursos/solicitudes')).status,403);assert.equal((await doctor(pedido,'PUT',{estado:'Nueva'})).status,403);
+  assert.ok((await receptionist('/api/modulos')).data.some((m:any)=>m.key==='solicitudes'));
   const [queued]:any=await db.query("SELECT COUNT(*) n FROM cola_correos WHERE asunto LIKE 'Nueva solicitud%'");assert.equal(queued[0].n,1);
   assert.equal((await receptionist('/api/correo/estado')).status,403);assert.equal((await admin('/api/correo/estado')).data.configurado,true);
   assert.equal((await admin('/api/correo/comprobantes/'+paymentReceipt.data.id,'POST',{correo:'no es un correo'})).status,400);assert.equal((await receptionist('/api/correo/comprobantes/'+paymentReceipt.data.id,'POST',{correo:'paciente@example.com'})).status,403);assert.equal((await admin('/api/correo/comprobantes/'+paymentReceipt.data.id,'POST',{correo:'paciente@example.com'})).status,202);

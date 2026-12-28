@@ -21,13 +21,15 @@ export async function slots(doctor:number,date:string,duration:number,exclude:nu
  const start=Math.max(user.hora_entrada?minutes(user.hora_entrada):abre,abre),end=Math.min(user.hora_salida?minutes(user.hora_salida):cierra,cierra);
  if(user.dias_atencion&&!String(user.dias_atencion).split(',').includes(diasSemana[(new Date(date+'T12:00:00').getDay()+6)%7]))return [];const appointments=await rows("SELECT c.hora,COALESCE(cat.duracion_minutos,30) duration FROM citas c LEFT JOIN categorias_citas cat ON cat.id_categoria=c.id_categoria_cita WHERE c.id_doctor=? AND DATE(c.fecha)=? AND c.id_cita<>? AND c.estado NOT IN ('Cancelada','No asistió')",[doctor,date,exclude],db);const result=[];for(let n=start;n+duration<=end;n+=15){if(n<almuerzo[1]&&n+duration>almuerzo[0])continue;const available=!appointments.some(c=>n<minutes(c.hora)+c.duration&&n+duration>minutes(c.hora));result.push({hora:String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'),disponible:available});}return result;}
 export async function validateAppointment(data:any,id:number,db:DB){await rows('SELECT id_usuario FROM usuarios WHERE id_usuario=? FOR UPDATE',[data.id_doctor],db);const cat=data.id_categoria_cita?(await rows('SELECT duracion_minutos FROM categorias_citas WHERE id_categoria=?',[data.id_categoria_cita],db))[0]:null;const duration=Number(cat?.duracion_minutos||30);const available=await slots(positiveId(data.id_doctor),String(data.fecha).slice(0,10),duration,id,db);const hour=String(data.hora??'').slice(0,5);if(!['Cancelada','No asistió'].includes(data.estado)&&!available.some(s=>s.hora===hour&&s.disponible))fail(409,'El horario está ocupado o fuera del turno del doctor');}
-// Citas periódicas (ortodoncia cada mes, limpieza cada 3 o 6 meses): copia la cita ya creada en los meses siguientes, misma hora y doctor.
+// Citas periódicas (prótesis cada semana, ortodoncia cada mes, limpieza cada 3 o 6 meses): copia la cita ya creada en las fechas siguientes, misma hora y doctor.
+// `cada` es «semana» o el número de meses.
 // Las fechas en que el horario está ocupado o el doctor no atiende no se agendan y se devuelven para avisar.
-export async function repeatAppointment(req:any,data:any,meses:unknown,veces:unknown,db:DB){
- const every=Number(meses),times=Number(veces);if(!every)return [];
- if(![1,3,6].includes(every)||!Number.isInteger(times)||times<2||times>12)fail(400,'Repetición inválida: cada 1, 3 o 6 meses, de 2 a 12 citas');
+export async function repeatAppointment(req:any,data:any,cada:unknown,veces:unknown,db:DB){
+ const weekly=cada==='semana',every=Number(cada),times=Number(veces);if(!weekly&&!every)return [];
+ if(!weekly&&![1,3,6].includes(every)||!Number.isInteger(times)||times<2||times>12)fail(400,'Repetición inválida: cada semana o cada 1, 3 o 6 meses, de 2 a 12 citas');
  const omitidas:string[]=[];
- for(let k=1;k<times;k++){const cita={...data,fecha:addMonths(String(data.fecha).slice(0,10),k*every)};
+ const first=String(data.fecha).slice(0,10);
+ for(let k=1;k<times;k++){const cita={...data,fecha:weekly?new Date(Date.parse(first)+k*7*86400000).toISOString().slice(0,10):addMonths(first,k*every)};
   try{await validateAppointment(cita,0,db);}catch{omitidas.push(cita.fecha);continue;}
   await audit(req,'citas',await insert(moduleList.find(m=>m.key==='citas')!,cita,db),'crear',db);}
  return omitidas;

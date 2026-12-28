@@ -23,7 +23,7 @@ export function sectionsFor(user:User,modules:Module[]):Section[]{
  list.push({key:'reportes',text:'Reportes',icon:FileText,tabs:[['reportes','Reportes']]});
  if(admin)list.push({key:'opiniones',text:'Opiniones',icon:MessageSquareText,tabs:[['opiniones','Opiniones']]});
  const settings=tabs([['configuracion','Clínica',admin],['usuarios','Equipo'],['tratamientos','Tratamientos'],['promociones','Promociones'],['categorias','Listas',admin],['solicitudes','Solicitudes'],['auditoria','Actividad']]);
- if(settings.length)list.push({key:'ajustes',text:'Configuración',icon:Settings,tabs:settings});
+ if(settings.length)list.push({key:'ajustes',text:admin?'Configuración':'Solicitudes',icon:admin?Settings:MessageSquareText,tabs:settings});
  return list.filter(x=>x.tabs.length>0);
 }
 // Rutas que no están en el menú pero pertenecen a una sección (se conservan todas las rutas anteriores).
