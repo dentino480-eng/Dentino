@@ -14,7 +14,7 @@ function useRecords(mod:Module,filter?:URLSearchParams){
  useEffect(()=>{if(meta)Promise.all(meta.fields.filter(f=>f.ref).map(async f=>[f.name,await api<Option[]>('/opciones/'+f.ref!.module)] as const)).then(p=>setOptions(Object.fromEntries(p))).catch(e=>setError(e.message));},[meta]);
  const change=async(row:Row,data:Row,text:string)=>{setError('');setSuccess('');try{await api('/recursos/'+mod.key+'/'+row[mod.pk],'PUT',data);await load();setSuccess(text);}catch(e){setError((e as Error).message);}};
  const messages=<><Notice error={error||metaError} retry={error?(rows?undefined:()=>{setError('');load();if(metaError)retryMeta();}):retryMeta}/>{success&&<div className="success" role="status"><Check size={16}/>{success}</div>}{!rows&&!error&&<Loading/>}</>;
- const dialog=editing&&meta&&<RecordForm mod={mod} fields={meta.fields.filter(f=>!['contrasena','pin_autorizacion','archivado','icono'].includes(f.name))} initial={editing} options={options} close={()=>setEditing(null)} saved={async()=>{setEditing(null);await load();setSuccess('Cambios guardados.');}}/>;
+ const dialog=editing&&meta&&<RecordForm mod={mod} fields={meta.fields.filter(f=>!['pin_autorizacion','archivado','icono'].includes(f.name))} initial={editing} options={options} close={()=>setEditing(null)} saved={async()=>{setEditing(null);await load();setSuccess('Cambios guardados.');}}/>;
  return {rows,options,messages,dialog,load,change,setError,setSuccess,edit:(row:Row)=>{setSuccess('');setError('');setEditing(row);}};
 }
 const byName=(key:string)=>(a:Row,b:Row)=>Number(a.estado==='Inactivo')-Number(b.estado==='Inactivo')||String(a[key]).localeCompare(String(b[key]),'es');
